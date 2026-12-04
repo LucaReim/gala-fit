@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=20261204d';
-import { valueFromFileName } from './series.js?v=20261204d';
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204d';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204d';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204d';
-import { peakColor, cmapColors } from './colors.js?v=20261204d';
-import { runExport } from './export.js?v=20261204d';
+import { parseSpectrum, detectUnit } from './parser.js?v=20261204f';
+import { valueFromFileName } from './series.js?v=20261204f';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204f';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204f';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204f';
+import { peakColor, cmapColors } from './colors.js?v=20261204f';
+import { runExport } from './export.js?v=20261204f';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -25,6 +25,7 @@ const state = {
   spectra: [],             // see addSpectrum()
   selectedId: null,
   series: { enabled: false, kind: 'time', lines: true },
+  plotStyle: { dots: false, range: { min: null, max: null } },  // display only, no refit
 };
 let nextId = 1;
 
@@ -34,7 +35,7 @@ function defaultSettings() {
     params[key] = d.p0.map((p0, i) => ({ p0, lower: d.lower[i], upper: d.upper[i], fixed: false }));
   }
   return { params, autoX0: true, unitMode: 'auto', jacobian: true, normalize: true, range: { min: null, max: null },
-    background: { enabled: false, nPoints: 10, edge: 'low_nm' } };
+    background: { enabled: false, mode: 'constant', nPoints: 10, edge: 'low_nm', nLow: 10, nHigh: 10 } };
 }
 
 // ---------------------------------------------------------------------------
@@ -42,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=20261204d', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=20261204f', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -93,7 +94,9 @@ function buildRequest(spec) {
     jacobian: s.jacobian, normalize: s.normalize, auto_x0: s.autoX0,
     range: s.range.min === null && s.range.max === null ? null : [s.range.min, s.range.max],
     params: s.params[state.model],
-    background: s.background.enabled ? { n_points: s.background.nPoints, edge: s.background.edge } : null,
+    background: !s.background.enabled ? null : s.background.mode === 'linear'
+      ? { mode: 'linear', n_low_nm: s.background.nLow, n_high_nm: s.background.nHigh }
+      : { mode: 'constant', n_points: s.background.nPoints, edge: s.background.edge },
   };
 }
 
@@ -310,7 +313,7 @@ function renderView() {
     return;
   }
   const r = spec.result;
-  const fig = spectrumFigure(spec, { narrow: isNarrow(), color: colorFor(spec) });
+  const fig = spectrumFigure(spec, { narrow: isNarrow(), color: colorFor(spec), style: state.plotStyle });
   if (window.Plotly) {
     Plotly.react(plotDiv, fig.data, fig.layout, { responsive: true, displaylogo: false,
       modeBarButtonsToRemove: ['lasso2d', 'autoScale2d'], toImageButtonOptions: { filename: spec.name.replace(/\.[^.]+$/, '') } });
@@ -340,10 +343,18 @@ function renderView() {
     rows.push(`<td>E<sub>max</sub> as wavelength</td><td class="num">${plv}</td><td class="num">${ple}</td><td>nm</td><td></td>`);
   }
   table.innerHTML = rows.map((r0, k) => (k === 0 ? `<thead><tr>${r0}</tr></thead><tbody>` : `<tr>${r0}</tr>`)).join('') + '</tbody>';
-  $('#fit-quality').textContent = (r.background !== null && r.background !== undefined
-    ? `Background subtracted: ${r.background.toPrecision(4)} (raw intensity units). ` : '') + `Fit quality: R² = ${fmt(r.r2, 6)} · RMS of residuals = ${fmt(r.rms, 5)} · ` +
+  $('#fit-quality').textContent = backgroundText(r.background) + `Fit quality: R² = ${fmt(r.r2, 6)} · RMS of residuals = ${fmt(r.rms, 5)} · ` +
     `reduced χ² (unit weights) = ${r.red_chi2.toExponential(3)} · ${r.n_points} points, ${r.n_free} free parameters` +
     (spec.ms ? ` · fit time ${spec.ms.toFixed(0)} ms` : '');
+}
+
+function backgroundText(bg) {
+  if (!bg) return '';
+  if (bg.mode === 'linear') {
+    return `Linear background subtracted (edge means ${bg.low_nm_mean.toPrecision(4)} at lowest nm, ` +
+      `${bg.high_nm_mean.toPrecision(4)} at highest nm, raw units). `;
+  }
+  return `Background subtracted: ${bg.value.toPrecision(4)} (raw intensity units). `;
 }
 
 function renderSummary() {
@@ -449,7 +460,7 @@ function renderSeriesPlots() {
     const fig = seriesParamFigure(pts, state.model, key, state.series.kind, { lines: state.series.lines });
     Plotly.react(grid.children[i], fig.data, fig.layout, config);
   });
-  const sf = seriesSpectraFigure(pts, state.series.kind);
+  const sf = seriesSpectraFigure(pts, state.series.kind, { style: state.plotStyle });
   Plotly.react($('#series-spectra'), sf.data, sf.layout, config);
 }
 
@@ -512,7 +523,8 @@ function readSettingsFromForm() {
   s.autoX0 = $('#auto-x0').checked;
   s.jacobian = $('#jacobian').checked;
   s.normalize = $('#normalize').checked;
-  s.background = { enabled: $('#bg-correct').checked, nPoints: Number($('#bg-points').value), edge: $('#bg-edge').value };
+  s.background = { enabled: $('#bg-correct').checked, mode: $('#bg-mode').value, nPoints: Number($('#bg-points').value),
+    edge: $('#bg-edge').value, nLow: Number($('#bg-points-low').value), nHigh: Number($('#bg-points-high').value) };
   const num = (v) => (v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   s.range = { min: num($('#range-min').value), max: num($('#range-max').value) };
   s.unitMode = $('input[name="unit"]:checked').value;
@@ -522,12 +534,29 @@ function readSettingsFromForm() {
   }
 }
 
+function updateBgMode() {
+  const linear = $('#bg-mode').value === 'linear';
+  $('#bg-constant').hidden = linear;
+  $('#bg-linear').hidden = !linear;
+}
+
+/** Plot style settings take effect immediately (display only). */
+function readPlotStyle() {
+  const num = (v) => (v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  let min = num($('#plot-min').value), max = num($('#plot-max').value);
+  if (min !== null && max !== null && min > max) [min, max] = [max, min];
+  state.plotStyle = { dots: $('input[name="line-style"]:checked').value === 'dots', range: { min, max } };
+  renderView();
+  renderSeriesPlots();
+}
+
 function validateSettings() {
   const errs = [];
   const { range } = state.settings;
   if (range.min !== null && range.max !== null && range.min >= range.max) errs.push('Fit range: Min must be smaller than Max.');
   const bg = state.settings.background;
-  if (bg.enabled && !(Number.isInteger(bg.nPoints) && bg.nPoints >= 1)) errs.push('Background correction: the number of edge points must be a whole number of at least 1.');
+  const counts = !bg.enabled ? [] : bg.mode === 'linear' ? [bg.nLow, bg.nHigh] : [bg.nPoints];
+  if (counts.some((n) => !(Number.isInteger(n) && n >= 1))) errs.push('Background correction: the number of edge points must be a whole number of at least 1.');
   paramMeta().forEach((m, i) => {
     const p = state.settings.params[state.model][i];
     if (!p.fixed && p.lower >= p.upper) errs.push(`${m.plain}: lower bound must be smaller than upper bound.`);
@@ -615,6 +644,14 @@ function wire() {
     $('#bg-options').hidden = true;
     $('#bg-points').value = 10;
     $('#bg-edge').value = 'low_nm';
+    $('#bg-mode').value = 'constant';
+    $('#bg-points-low').value = 10;
+    $('#bg-points-high').value = 10;
+    updateBgMode();
+    $('#plot-min').value = '';
+    $('#plot-max').value = '';
+    $('input[name="line-style"][value="lines"]').checked = true;
+    readPlotStyle();
     $('#range-min').value = '';
     $('#range-max').value = '';
     $('input[name="unit"][value="auto"]').checked = true;
@@ -627,7 +664,11 @@ function wire() {
     if (!e.target.checked && v !== null) state.settings.params[state.model][0].p0 = Number(v.toFixed(5));
     updateX0Field();
   });
+  ['#plot-min', '#plot-max'].forEach((id) => $(id).addEventListener('change', readPlotStyle));
+  $$('input[name="line-style"]').forEach((r) => r.addEventListener('change', readPlotStyle));
+  $('#plot-range-clear').addEventListener('click', () => { $('#plot-min').value = ''; $('#plot-max').value = ''; readPlotStyle(); });
   $('#bg-correct').addEventListener('change', (e) => { $('#bg-options').hidden = !e.target.checked; });
+  $('#bg-mode').addEventListener('change', updateBgMode);
   $('#param-table').addEventListener('change', (e) => {
     if (e.target.dataset.f === 'fixed') {
       state.settings.params[state.model][Number(e.target.dataset.i)].fixed = e.target.checked;
@@ -669,7 +710,7 @@ function wire() {
     btn.disabled = true;
     try {
       await runExport({ spectra: state.spectra, model: state.model, settings: state.settings,
-        series: state.series, seriesValue, seriesPoints: seriesPoints(), colorFor }, choices, (t) => { status.textContent = t; });
+        series: state.series, seriesValue, seriesPoints: seriesPoints(), colorFor, plotStyle: state.plotStyle }, choices, (t) => { status.textContent = t; });
     } catch (err) {
       status.textContent = `Export failed: ${err.message}`;
     } finally {

@@ -2,9 +2,9 @@
  * Export: builds the files the user ticked and downloads them
  * (a single file directly, several files as one ZIP via JSZip).
  */
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204d';
-import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204d';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204d';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204f';
+import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204f';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204f';
 
 const PLOT_W = 1200, PLOT_H = 720;
 
@@ -25,7 +25,8 @@ function paramsCsv(ctx) {
   if (ctx.series.enabled) header.push(ctx.series.kind === 'time' ? 'time_s' : 'temperature_K');
   meta.forEach((m) => header.push(`${m.plain}${m.unit ? `_${m.unit}` : ''}`, `${m.plain}_err`));
   header.push('E_G_nm', 'E_G_nm_err', 'E_max_eV', 'E_max_err', 'E_max_nm', 'E_max_nm_err', 'R2', 'RMS', 'reduced_chi2_unit_weights', 'n_points',
-    'x_unit', 'background_correction', 'background_points', 'background_edge', 'background_value',
+    'x_unit', 'background_correction', 'background_mode', 'background_points', 'background_edge', 'background_value',
+    'background_points_low_nm', 'background_points_high_nm', 'background_mean_low_nm', 'background_mean_high_nm',
     'jacobian', 'normalized', 'range_min_eV', 'range_max_eV', 'auto_start_E_G',
     'start_values', 'lower_bounds', 'upper_bounds', 'fixed', 'warnings');
   const rows = [header];
@@ -41,13 +42,23 @@ function paramsCsv(ctx) {
     row.push(HC_EV_NM / eg, r.perr[0] === null ? null : HC_EV_NM / eg ** 2 * r.perr[0],
       pk, pkErr, pkNm, pkErr === null || pkNm === null ? null : pkNm / pk * pkErr,
       r.r2, r.rms, r.red_chi2, r.n_points, spec.unit,
-      bg.enabled, bg.enabled ? bg.nPoints : null, bg.enabled ? bg.edge : null, r.background,
+      ...backgroundCells(bg, r.background),
       s.jacobian, s.normalize,
       s.range.min, s.range.max, s.autoX0, r.p0_used.join(' '), r.lower.join(' '), r.upper.join(' '),
       r.fixed.map((f) => (f ? 1 : 0)).join(' '), r.messages.join(' | '));
     rows.push(row);
   }
   return csv(rows);
+}
+
+/** Background columns: settings at export time and the values the fit actually used. */
+function backgroundCells(bg, used) {
+  const on = bg.enabled, lin = on && bg.mode === 'linear';
+  return [on, on ? bg.mode : null, on && !lin ? bg.nPoints : null, on && !lin ? bg.edge : null,
+    used && used.mode === 'constant' ? used.value : null,
+    lin ? bg.nLow : null, lin ? bg.nHigh : null,
+    used && used.mode === 'linear' ? used.low_nm_mean : null,
+    used && used.mode === 'linear' ? used.high_nm_mean : null];
 }
 
 function curvesCsv(spec) {
@@ -136,7 +147,7 @@ export async function runExport(ctx, choices, status) {
     let k = 0;
     for (const s of fitted) {
       status(`Rendering plot ${++k} of ${fitted.length}…`);
-      const fig = spectrumFigure(s, { forExport: true, color: ctx.colorFor(s) });
+      const fig = spectrumFigure(s, { forExport: true, color: ctx.colorFor(s), style: ctx.plotStyle });
       for (const f of await figureFiles(fig, stem(s.name), formats)) files.push({ name: dir('plots', f.name), blob: f.blob });
     }
   }
@@ -146,7 +157,7 @@ export async function runExport(ctx, choices, status) {
       const fig = seriesParamFigure(ctx.seriesPoints, ctx.model, key, ctx.series.kind, { lines: ctx.series.lines });
       for (const f of await figureFiles(fig, `series_${key}`, ['png', 'svg'])) files.push({ name: `series/${f.name}`, blob: f.blob });
     }
-    const sf = seriesSpectraFigure(ctx.seriesPoints, ctx.series.kind, { forExport: true });
+    const sf = seriesSpectraFigure(ctx.seriesPoints, ctx.series.kind, { forExport: true, style: ctx.plotStyle });
     for (const f of await figureFiles(sf, 'series_spectra', ['png', 'svg'])) files.push({ name: `series/${f.name}`, blob: f.blob });
   }
 

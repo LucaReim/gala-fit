@@ -7,13 +7,13 @@
   <meta name="description" content="Fit photoluminescence spectra of semiconductor nanocrystals with the GaLa lineshape, directly in your browser.">
   <link rel="icon" href="assets/logo.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261204d">
+  <link rel="stylesheet" href="css/style.css?v=20261204f">
   <!-- Pinned third-party libraries (versions also listed in js/config.js) -->
   <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
-  <script type="module" src="js/main.js?v=20261204d"></script>
+  <script type="module" src="js/main.js?v=20261204f"></script>
 </head>
 <body>
   <header class="site-header">
@@ -85,14 +85,15 @@
           <span class="muted small">(the start value is then set for each spectrum; the field shows the value for the selected one)</span></span></label>
         <div class="settings-grid">
           <fieldset>
-            <legend>Fit range (energy, eV)</legend>
+            <legend>Fit settings</legend>
+            <h3 class="subhead">Fit range (energy, eV)</h3>
             <label>Min <input type="number" id="range-min" step="0.001" placeholder="full"></label>
             <label>Max <input type="number" id="range-max" step="0.001" placeholder="full"></label>
-            <button type="button" class="btn small ghost" id="range-pick">Select on plot</button>
-            <button type="button" class="btn small ghost" id="range-clear">Full range</button>
-          </fieldset>
-          <fieldset>
-            <legend>x-axis unit</legend>
+            <div class="btn-row tight">
+              <button type="button" class="btn small ghost" id="range-pick">Select on plot</button>
+              <button type="button" class="btn small ghost" id="range-clear">Full range</button>
+            </div>
+            <h3 class="subhead">x-axis unit</h3>
             <label><input type="radio" name="unit" value="auto" checked> Auto-detect</label>
             <label><input type="radio" name="unit" value="nm"> Wavelength (nm)</label>
             <label><input type="radio" name="unit" value="eV"> Energy (eV)</label>
@@ -101,19 +102,46 @@
             <legend>Preprocessing</legend>
             <label class="check"><input type="checkbox" id="bg-correct"> Background correction</label>
             <div class="sub-options" id="bg-options" hidden>
-              <label>Edge points <input type="number" id="bg-points" min="1" step="1" value="10"></label>
-              <label>Edge
-                <select id="bg-edge">
-                  <option value="low_nm">lowest nm / highest eV</option>
-                  <option value="high_nm">highest nm / lowest eV</option>
+              <label>Mode
+                <select id="bg-mode">
+                  <option value="constant">One edge (constant)</option>
+                  <option value="linear">Both edges (linear)</option>
                 </select>
               </label>
-              <p class="muted small">The mean intensity of these points is subtracted from all intensities
-                (for wavelength data before the Jacobian conversion).</p>
+              <div id="bg-constant">
+                <label>Edge points <input type="number" id="bg-points" min="1" step="1" value="10"></label>
+                <label>Edge
+                  <select id="bg-edge">
+                    <option value="low_nm">lowest nm / highest eV</option>
+                    <option value="high_nm">highest nm / lowest eV</option>
+                  </select>
+                </label>
+                <p class="muted small">The mean intensity of these points is subtracted from all intensities.</p>
+              </div>
+              <div id="bg-linear" hidden>
+                <label>Points at lowest nm / highest eV <input type="number" id="bg-points-low" min="1" step="1" value="10"></label>
+                <label>Points at highest nm / lowest eV <input type="number" id="bg-points-high" min="1" step="1" value="10"></label>
+                <p class="muted small">Each edge is averaged; the straight line through both averages is subtracted
+                  from all intensities (removes a sloped background).</p>
+              </div>
+              <p class="muted small">Applied to the raw data, for wavelength data before the Jacobian conversion.</p>
             </div>
             <label class="check"><input type="checkbox" id="jacobian" checked> Apply Jacobian (nm → eV)</label>
             <label class="check"><input type="checkbox" id="normalize" checked> Normalize to maximum</label>
             <p class="muted small" id="normalize-hint" hidden>Without normalization, adjust the bounds of A and y to your intensity scale.</p>
+          </fieldset>
+          <fieldset>
+            <legend>Plot style</legend>
+            <h3 class="subhead">Plot range (energy, eV)</h3>
+            <label>Min <input type="number" id="plot-min" step="0.001" placeholder="auto"></label>
+            <label>Max <input type="number" id="plot-max" step="0.001" placeholder="auto"></label>
+            <div class="btn-row tight">
+              <button type="button" class="btn small ghost" id="plot-range-clear">Automatic</button>
+            </div>
+            <h3 class="subhead">Line style</h3>
+            <label><input type="radio" name="line-style" value="lines" checked> Lines</label>
+            <label><input type="radio" name="line-style" value="dots"> Dots</label>
+            <p class="muted small">Applies to all plots at once, no new fit needed.</p>
           </fieldset>
         </div>
         <div class="btn-row">

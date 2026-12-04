@@ -81,8 +81,24 @@ raw = df["intensity"].values
 bgv = raw[np.argsort(df["wavelength"].values)][:10].mean()
 r_bg = fit_spectrum(df["wavelength"].values, raw, background={"n_points": 10, "edge": "low_nm"})
 r_ref = fit_spectrum(df["wavelength"].values, raw - bgv)
-assert abs(r_bg["background"] - bgv) < 1e-9 and np.allclose(r_bg["popt"], r_ref["popt"])
+assert abs(r_bg["background"]["value"] - bgv) < 1e-9 and np.allclose(r_bg["popt"], r_ref["popt"])
 print(f"\nbackground correction: OK (subtracted {bgv:.6g})")
+
+# Linear background through both edges removes an added straight line exactly.
+from gala_web import background_correct_linear  # noqa: E402
+wl = df["wavelength"].values
+tilt = 500 + 3.0 * (wl - wl.min())
+c0, _ = background_correct_linear(wl, raw, "nm", 8, 12)
+c1, _ = background_correct_linear(wl, raw + tilt, "nm", 8, 12)
+assert np.allclose(c0, c1)
+ev = 1239.841984 / wl
+c2, _ = background_correct_linear(ev, raw, "eV", 8, 12)   # same points, eV axis
+lo, hi = np.argsort(wl)[:8], np.argsort(wl)[-12:]
+assert abs(np.mean(c0[lo])) < 1e-9 and abs(np.mean(c0[hi])) < 1e-9
+assert abs(np.mean(c2[lo])) < 1e-9 and abs(np.mean(c2[hi])) < 1e-9
+r_lin = fit_spectrum(wl, raw, background={"mode": "linear", "n_low_nm": 8, "n_high_nm": 12})
+assert r_lin["background"]["mode"] == "linear"
+print("linear background correction: OK")
 
 # 3) E_max is the maximum of the fitted curve, not x_0 (they differ for w_h != w_l).
 for name, df in files.items():

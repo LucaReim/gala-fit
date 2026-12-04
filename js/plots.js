@@ -6,9 +6,9 @@
  * ticks pointing inward on all four sides, no grid, a thin black line at
  * half maximum, colored data and a thin black GaLa fit.
  */
-import { MODELS } from './models.js?v=20261204d';
-import { HC_EV_NM } from './config.js?v=20261204d';
-import { OUTSIDE_VISIBLE } from './colors.js?v=20261204d';
+import { MODELS } from './models.js?v=20261204f';
+import { HC_EV_NM } from './config.js?v=20261204f';
+import { OUTSIDE_VISIBLE } from './colors.js?v=20261204f';
 
 const INK = '#000000';
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -43,6 +43,27 @@ function hLine(x0, x1, y, axes = {}) {
     hoverinfo: 'skip', showlegend: false, ...axes };
 }
 
+/**
+ * Trace style for measured data. style.dots: filled circles with a thin black
+ * edge (like scatter(..., s=20, edgecolor='k', alpha=0.8) in the reference
+ * script); otherwise 2 px lines.
+ */
+function dataStyle(color, dots, { faint = false, small = false } = {}) {
+  if (dots) {
+    const fill = faint ? withAlpha(color, 0.25) : withAlpha(color, 0.8);
+    return { mode: 'markers', marker: { color: fill, size: small ? 4 : 6,
+      line: { color: faint ? 'rgba(0,0,0,0.3)' : INK, width: 0.5 } } };
+  }
+  return { mode: 'lines', line: { color: faint ? withAlpha(color, 0.3) : color, width: small ? 1 : 2 } };
+}
+
+/** Plot range [min, max] in eV from the "Plot style" settings, or null for automatic. */
+function plotRange(style, auto) {
+  const r = style && style.range;
+  if (!r || (r.min === null && r.max === null)) return null;
+  return [r.min ?? auto[0], r.max ?? auto[1]];
+}
+
 const withAlpha = (rgb, a) => rgb.replace(/^rgb\(([^)]+)\)$/, `rgba($1,${a})`);
 
 function logRange(values) {
@@ -56,9 +77,10 @@ function logRange(values) {
 /**
  * Linear + log plot of data and fit, with residuals below.
  * @param {object} spec  spectrum entry with .name and .result (from gala_web)
- * @param {object} opts  {narrow, forExport, color}
+ * @param {object} opts  {narrow, forExport, color, style: {dots, range: {min, max}}}
  */
-export function spectrumFigure(spec, { narrow = false, forExport = false, color = OUTSIDE_VISIBLE } = {}) {
+export function spectrumFigure(spec, { narrow = false, forExport = false, color = OUTSIDE_VISIBLE, style = {} } = {}) {
+  const dots = !!style.dots;
   const r = spec.result;
   const norm = r.normalized !== false;
   const E = r.energy, I = r.intensity, inR = r.in_range;
@@ -68,7 +90,7 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
     const inside = inR[k];
     yIn.push(inside ? I[k] : null);
     // connect the faint segments to the fit-range segment
-    const nearIn = inR[k - 1] || inR[k + 1];
+    const nearIn = !dots && (inR[k - 1] || inR[k + 1]);
     yOut.push(!inside || nearIn ? I[k] : null);
     if (inside && r.fit[k] !== null) { eRes.push(E[k]); res.push(I[k] - r.fit[k]); }
   }
@@ -77,8 +99,6 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
 
   const hover = 'E = %{x:.4f} eV (%{customdata:.1f} nm)<br>I = %{y:.4g}<extra></extra>';
   const nm = E.map((x) => HC_EV_NM / x);
-  const dataLine = { color, width: 2 };
-  const outLine = { color: withAlpha(color, 0.3), width: 2 };
   const fitLine = { color: INK, width: 1 };
   const anyOut = inR.some((v) => !v);
 
@@ -86,25 +106,27 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
   const panel = (axes, log) => {
     const first = !axes.xaxis;
     if (anyOut) {
-      data.push({ x: E, y: log ? logY(yOut) : yOut, customdata: nm, type: 'scatter', mode: 'lines',
-        name: 'Outside fit range', line: outLine, hovertemplate: hover, legendgroup: 'o',
+      data.push({ x: E, y: log ? logY(yOut) : yOut, customdata: nm, type: 'scatter',
+        ...dataStyle(color, dots, { faint: true }),
+        name: 'Outside fit range', hovertemplate: hover, legendgroup: 'o',
         showlegend: first, connectgaps: false, ...axes });
     }
-    data.push({ x: E, y: log ? logY(yIn) : yIn, customdata: nm, type: 'scatter', mode: 'lines',
-      name: 'Data', line: dataLine, hovertemplate: hover, legendgroup: 'd', showlegend: first,
+    data.push({ x: E, y: log ? logY(yIn) : yIn, customdata: nm, type: 'scatter', ...dataStyle(color, dots),
+      name: 'Data', hovertemplate: hover, legendgroup: 'd', showlegend: first,
       connectgaps: false, ...axes });
     data.push({ x: r.fit_dense_energy, y: log ? logY(fitDense) : fitDense, type: 'scatter', mode: 'lines',
       name: `${r.model} fit`, line: fitLine, hoverinfo: 'skip', legendgroup: 'f', showlegend: first, ...axes });
   };
   panel({}, false);
   panel({ xaxis: 'x2', yaxis: 'y2' }, true);
-  data.push({ x: eRes, y: res, xaxis: 'x3', yaxis: 'y3', type: 'scatter', mode: 'lines', name: 'Residual',
-    line: { color, width: 1 }, showlegend: false,
+  data.push({ x: eRes, y: res, xaxis: 'x3', yaxis: 'y3', type: 'scatter', name: 'Residual',
+    ...dataStyle(color, dots, { small: true }), showlegend: false,
     hovertemplate: 'E = %{x:.4f} eV<br>data − fit = %{y:.3g}<extra></extra>' });
 
   const xr = [Math.min(...E), Math.max(...E)];
   const pad = (xr[1] - xr[0]) * 0.02;
-  const xrange = [xr[0] - pad, xr[1] + pad];
+  const xrange = plotRange(style, xr) || [xr[0] - pad, xr[1] + pad];
+  const visible = (e) => e >= xrange[0] && e <= xrange[1];
   data.push(hLine(xrange[0], xrange[1], 0, { xaxis: 'x3', yaxis: 'y3' }));
   if (norm) {
     data.unshift(hLine(xrange[0], xrange[1], 0.5));
@@ -112,8 +134,9 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
   }
 
   const yLabel = norm ? 'PL intensity (norm.)' : 'PL intensity (a.u.)';
-  const linExtra = norm ? { range: [Math.min(0, ...yIn.filter((v) => v !== null)) * 1.05, 1.05] } : {};
-  const lr = logRange([...I.filter((v, k) => inR[k]), ...fitDense.filter((v) => v !== null)]);
+  const linExtra = norm ? { range: [Math.min(0, ...yIn.filter((v, k) => v !== null && visible(E[k]))) * 1.05, 1.05] } : {};
+  const lr = logRange([...I.filter((v, k) => inR[k] && visible(E[k])),
+    ...fitDense.filter((v, k) => v !== null && visible(r.fit_dense_energy[k]))]);
   const xTitle = { text: 'Energy (eV)' };
   const layout = baseLayout();
   if (narrow) {
@@ -187,24 +210,29 @@ export function seriesParamFigure(points, model, paramKey, kind, { lines = true 
 }
 
 /** All spectra of a series in a linear and a logarithmic panel, colored along the series. */
-export function seriesSpectraFigure(points, kind, { forExport = false } = {}) {
+export function seriesSpectraFigure(points, kind, { forExport = false, style = {} } = {}) {
+  const dots = !!style.dots;
   const pts = [...points].sort((a, b) => a.value - b.value);
   const unit = kind === 'time' ? 's' : 'K';
   const norm = pts.every((p) => p.result.normalized !== false);
   const data = [];
   let emin = Infinity, emax = -Infinity;
+  for (const p of pts) {
+    emin = Math.min(emin, ...p.result.energy);
+    emax = Math.max(emax, ...p.result.energy);
+  }
+  const xrange = plotRange(style, [emin, emax]);
+  const visible = (e) => !xrange || (e >= xrange[0] && e <= xrange[1]);
   const allPos = [];
   for (const p of pts) {
     const r = p.result;
-    emin = Math.min(emin, ...r.energy);
-    emax = Math.max(emax, ...r.energy);
-    allPos.push(...r.intensity.filter((v) => v > 0));
+    allPos.push(...r.intensity.filter((v, k) => v > 0 && visible(r.energy[k])));
     const label = `${formatValue(p.value)} ${unit}`;
     const hover = `${p.name}<br>E = %{x:.4f} eV<br>I = %{y:.4g}<extra></extra>`;
-    data.push({ x: r.energy, y: r.intensity, type: 'scatter', mode: 'lines', name: label,
-      line: { color: p.color, width: 2 }, legendgroup: label, hovertemplate: hover });
+    data.push({ x: r.energy, y: r.intensity, type: 'scatter', ...dataStyle(p.color, dots), name: label,
+      legendgroup: label, hovertemplate: hover });
     data.push({ x: r.energy, y: r.intensity.map((v) => (v > 0 ? v : null)), xaxis: 'x2', yaxis: 'y2',
-      type: 'scatter', mode: 'lines', name: label, line: { color: p.color, width: 2 }, legendgroup: label,
+      type: 'scatter', ...dataStyle(p.color, dots), name: label, legendgroup: label,
       showlegend: false, hovertemplate: hover });
   }
   if (norm && pts.length) {
@@ -213,7 +241,7 @@ export function seriesSpectraFigure(points, kind, { forExport = false } = {}) {
   const yLabel = norm ? 'PL intensity (norm.)' : 'PL intensity (a.u.)';
   const layout = baseLayout();
   layout.margin.t = forExport ? 40 : 20;
-  layout.xaxis = axisStyle({ domain: [0, 0.46], anchor: 'y', title: { text: 'Energy (eV)' } });
+  layout.xaxis = axisStyle({ domain: [0, 0.46], anchor: 'y', title: { text: 'Energy (eV)' }, ...(xrange ? { range: xrange } : {}) });
   layout.yaxis = axisStyle({ anchor: 'x', title: { text: yLabel }, ...(norm ? { range: [0, 1.05] } : {}) });
   layout.xaxis2 = axisStyle({ domain: [0.56, 1], anchor: 'y2', matches: 'x', title: { text: 'Energy (eV)' } });
   layout.yaxis2 = axisStyle({ anchor: 'x2', type: 'log', range: logRange(allPos), title: { text: yLabel }, exponentformat: 'power' });
