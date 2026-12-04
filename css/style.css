@@ -58,7 +58,8 @@ h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
 .site-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 18px 0; }
 .header-grid { display: grid; grid-template-columns: 1fr minmax(300px, 440px) auto; gap: 20px; align-items: start; }
 .brand { display: flex; gap: 16px; align-items: center; }
-.logo { width: 64px; height: auto; flex: none; background: #1c1d26; border-radius: 12px; padding: 8px; } /* logo is white on transparent */
+.logo { width: 64px; flex: none; background: #1c1d26; border-radius: 12px; padding: 8px; } /* logo is white on transparent */
+.logo img { display: block; width: 100%; height: auto; }
 .brand h1 { font-size: 1.55rem; margin: 0 0 4px; }
 .tagline { margin: 0 0 4px; color: var(--muted); max-width: 60ch; }
 .privacy { margin: 0; font-size: .88rem; color: var(--ok); font-weight: 500; }
@@ -214,6 +215,17 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
 /* Footer */
 .site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; font-size: .88rem; color: var(--muted); }
 .site-footer p { margin: 4px 0; }
+
+/* Wide screens: the logo tile spans exactly the height of the citation box
+   (it takes the row height and gets its width from the aspect ratio). */
+@media (min-width: 961px) {
+  .header-grid { align-items: stretch; }
+  .brand { align-items: stretch; }
+  .logo { position: relative; width: auto; align-self: stretch; aspect-ratio: 0.82; padding: 0; }
+  .logo img { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); object-fit: contain; }
+  .brand > div:not(.logo) { align-self: center; }
+  .cite-box { align-self: stretch; }
+}
 
 /* Tablet and phone */
 @media (max-width: 960px) {
