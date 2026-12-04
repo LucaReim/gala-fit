@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=20261204d';
-import { valueFromFileName } from './series.js?v=20261204d';
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204d';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204d';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204d';
-import { peakColor, cmapColors } from './colors.js?v=20261204d';
-import { runExport } from './export.js?v=20261204d';
+import { parseSpectrum, detectUnit } from './parser.js?v=20261204e';
+import { valueFromFileName } from './series.js?v=20261204e';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204e';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204e';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204e';
+import { peakColor, cmapColors } from './colors.js?v=20261204e';
+import { runExport } from './export.js?v=20261204e';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -25,6 +25,7 @@ const state = {
   spectra: [],             // see addSpectrum()
   selectedId: null,
   series: { enabled: false, kind: 'time', lines: true },
+  plotStyle: { dots: false, range: { min: null, max: null } },  // display only, no refit
 };
 let nextId = 1;
 
@@ -42,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=20261204d', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=20261204e', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -310,7 +311,7 @@ function renderView() {
     return;
   }
   const r = spec.result;
-  const fig = spectrumFigure(spec, { narrow: isNarrow(), color: colorFor(spec) });
+  const fig = spectrumFigure(spec, { narrow: isNarrow(), color: colorFor(spec), style: state.plotStyle });
   if (window.Plotly) {
     Plotly.react(plotDiv, fig.data, fig.layout, { responsive: true, displaylogo: false,
       modeBarButtonsToRemove: ['lasso2d', 'autoScale2d'], toImageButtonOptions: { filename: spec.name.replace(/\.[^.]+$/, '') } });
@@ -449,7 +450,7 @@ function renderSeriesPlots() {
     const fig = seriesParamFigure(pts, state.model, key, state.series.kind, { lines: state.series.lines });
     Plotly.react(grid.children[i], fig.data, fig.layout, config);
   });
-  const sf = seriesSpectraFigure(pts, state.series.kind);
+  const sf = seriesSpectraFigure(pts, state.series.kind, { style: state.plotStyle });
   Plotly.react($('#series-spectra'), sf.data, sf.layout, config);
 }
 
@@ -520,6 +521,16 @@ function readSettingsFromForm() {
     if (s.unitMode !== 'auto') spec.unit = s.unitMode;
     else if (!spec.unitManual) spec.unit = spec.unitAuto.unit;
   }
+}
+
+/** Plot style settings take effect immediately (display only). */
+function readPlotStyle() {
+  const num = (v) => (v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+  let min = num($('#plot-min').value), max = num($('#plot-max').value);
+  if (min !== null && max !== null && min > max) [min, max] = [max, min];
+  state.plotStyle = { dots: $('input[name="line-style"]:checked').value === 'dots', range: { min, max } };
+  renderView();
+  renderSeriesPlots();
 }
 
 function validateSettings() {
@@ -615,6 +626,10 @@ function wire() {
     $('#bg-options').hidden = true;
     $('#bg-points').value = 10;
     $('#bg-edge').value = 'low_nm';
+    $('#plot-min').value = '';
+    $('#plot-max').value = '';
+    $('input[name="line-style"][value="lines"]').checked = true;
+    readPlotStyle();
     $('#range-min').value = '';
     $('#range-max').value = '';
     $('input[name="unit"][value="auto"]').checked = true;
@@ -627,6 +642,9 @@ function wire() {
     if (!e.target.checked && v !== null) state.settings.params[state.model][0].p0 = Number(v.toFixed(5));
     updateX0Field();
   });
+  ['#plot-min', '#plot-max'].forEach((id) => $(id).addEventListener('change', readPlotStyle));
+  $$('input[name="line-style"]').forEach((r) => r.addEventListener('change', readPlotStyle));
+  $('#plot-range-clear').addEventListener('click', () => { $('#plot-min').value = ''; $('#plot-max').value = ''; readPlotStyle(); });
   $('#bg-correct').addEventListener('change', (e) => { $('#bg-options').hidden = !e.target.checked; });
   $('#param-table').addEventListener('change', (e) => {
     if (e.target.dataset.f === 'fixed') {
@@ -669,7 +687,7 @@ function wire() {
     btn.disabled = true;
     try {
       await runExport({ spectra: state.spectra, model: state.model, settings: state.settings,
-        series: state.series, seriesValue, seriesPoints: seriesPoints(), colorFor }, choices, (t) => { status.textContent = t; });
+        series: state.series, seriesValue, seriesPoints: seriesPoints(), colorFor, plotStyle: state.plotStyle }, choices, (t) => { status.textContent = t; });
     } catch (err) {
       status.textContent = `Export failed: ${err.message}`;
     } finally {

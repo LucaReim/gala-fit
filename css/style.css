@@ -148,11 +148,14 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
 .param-table th, .param-table td { padding: 4px 6px; text-align: left; font-size: .9rem; }
 .param-table th { color: var(--muted); font-weight: 500; font-size: .8rem; }
 .param-table td:last-child { text-align: center; }
-.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 12px; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
 .settings-grid fieldset label { display: inline-flex; gap: 4px; align-items: center; margin-bottom: 4px; }
 .settings-grid input[type="number"] { width: 90px; }
 .settings-grid select { font: inherit; font-size: .88rem; padding: 3px 4px; border: 1px solid var(--border);
   border-radius: 6px; background: var(--surface); color: var(--text); }
+.subhead { font-size: .8rem; font-weight: 600; color: var(--muted); margin: 6px 0 4px; }
+.subhead:first-of-type { margin-top: 2px; }
+.btn-row.tight { margin: 2px 0 8px; }
 .sub-options { margin: 2px 0 8px 22px; padding-left: 10px; border-left: 2px solid var(--border); }
 .sub-options label { display: flex !important; }
 .sub-options p { margin: 2px 0 0; white-space: normal; }
