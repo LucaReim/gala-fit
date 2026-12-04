@@ -2,9 +2,9 @@
  * Export: builds the files the user ticked and downloads them
  * (a single file directly, several files as one ZIP via JSZip).
  */
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204c';
-import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204c';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204c';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204d';
+import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204d';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204d';
 
 const PLOT_W = 1200, PLOT_H = 720;
 

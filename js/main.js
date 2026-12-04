@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=20261204c';
-import { valueFromFileName } from './series.js?v=20261204c';
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204c';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204c';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204c';
-import { peakColor, cmapColors } from './colors.js?v=20261204c';
-import { runExport } from './export.js?v=20261204c';
+import { parseSpectrum, detectUnit } from './parser.js?v=20261204d';
+import { valueFromFileName } from './series.js?v=20261204d';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204d';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204d';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204d';
+import { peakColor, cmapColors } from './colors.js?v=20261204d';
+import { runExport } from './export.js?v=20261204d';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -42,7 +42,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=20261204c', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=20261204d', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
