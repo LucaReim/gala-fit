@@ -2,11 +2,12 @@
  * Export: builds the files the user ticked and downloads them
  * (a single file directly, several files as one ZIP via JSZip).
  */
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204i';
-import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204i';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204i';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204k';
+import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204k';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204k';
 
-const PLOT_W = 1200, PLOT_H = 720;
+// PNG at 4x the layout size: a 4 x 3.5 in panel becomes 1600 x 1400 px (400 dpi).
+const PNG_SCALE = 4;
 
 const stem = (name) => name.replace(/\.[^.]+$/, '').replace(/[^\w.\-]+/g, '_');
 const csvCell = (v) => {
@@ -92,14 +93,17 @@ function dataUrlToBlob(url) {
 
 async function figureFiles(fig, base, formats) {
   const out = [];
-  const opts = { width: PLOT_W, height: PLOT_H };
+  const { width, height } = fig.exportSize || { width: 800, height: 500 };
+  const opts = { width, height };
+  const pt = (px) => px * 0.72;  // 100 px per inch in the layout, 72 pt per inch in the PDF
   if (formats.includes('png') || formats.includes('pdf')) {
-    const png = await Plotly.toImage(fig, { ...opts, format: 'png', scale: 2 });
+    const png = await Plotly.toImage(fig, { ...opts, format: 'png', scale: PNG_SCALE });
     if (formats.includes('png')) out.push({ name: `${base}.png`, blob: dataUrlToBlob(png) });
     if (formats.includes('pdf')) {
       const { jsPDF } = window.jspdf;
-      const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: [PLOT_W * 0.75, PLOT_H * 0.75], compress: true });
-      doc.addImage(png, 'PNG', 0, 0, PLOT_W * 0.75, PLOT_H * 0.75, undefined, 'FAST');
+      const doc = new jsPDF({ orientation: width >= height ? 'landscape' : 'portrait', unit: 'pt',
+        format: [pt(width), pt(height)], compress: true });
+      doc.addImage(png, 'PNG', 0, 0, pt(width), pt(height), undefined, 'FAST');
       doc.setProperties({ title: base, subject: `Please cite: ${CITATION.text}` });
       out.push({ name: `${base}.pdf`, blob: doc.output('blob') });
     }
@@ -154,7 +158,7 @@ export async function runExport(ctx, choices, status) {
   if (choices.includes('series') && ctx.series.enabled && ctx.seriesPoints.length) {
     status('Rendering series plots…');
     for (const key of SERIES_PARAMS[ctx.model]) {
-      const fig = seriesParamFigure(ctx.seriesPoints, ctx.model, key, ctx.series.kind, { lines: ctx.series.lines });
+      const fig = seriesParamFigure(ctx.seriesPoints, ctx.model, key, ctx.series.kind, { lines: ctx.series.lines, forExport: true });
       for (const f of await figureFiles(fig, `series_${key}`, ['png', 'svg'])) files.push({ name: `series/${f.name}`, blob: f.blob });
     }
     for (const log of [false, true]) {
