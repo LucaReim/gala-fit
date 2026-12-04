@@ -32,8 +32,8 @@ export const MODELS = {
   },
 };
 
-/** Parameters shown in series plots, in display order. */
+/** Values shown in series plots, in display order (E_max: peak of the fitted curve). */
 export const SERIES_PARAMS = {
-  GaLa: ['x_0', 'sigma', 'w_h', 'w_l'],
-  GaLx: ['x_0', 'sigma', 'gamma', 'w_h'],
+  GaLa: ['x_0', 'E_max', 'sigma', 'w_h', 'w_l'],
+  GaLx: ['x_0', 'E_max', 'sigma', 'gamma', 'w_h'],
 };

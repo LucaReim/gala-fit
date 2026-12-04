@@ -24,8 +24,9 @@ function paramsCsv(ctx) {
   const header = ['file', 'model'];
   if (ctx.series.enabled) header.push(ctx.series.kind === 'time' ? 'time_s' : 'temperature_K');
   meta.forEach((m) => header.push(`${m.plain}${m.unit ? `_${m.unit}` : ''}`, `${m.plain}_err`));
-  header.push('E_G_nm', 'E_G_nm_err', 'R2', 'RMS', 'reduced_chi2_unit_weights', 'n_points',
-    'x_unit', 'jacobian', 'normalized', 'range_min_eV', 'range_max_eV', 'auto_start_E_G',
+  header.push('E_G_nm', 'E_G_nm_err', 'E_max_eV', 'E_max_err', 'E_max_nm', 'E_max_nm_err', 'R2', 'RMS', 'reduced_chi2_unit_weights', 'n_points',
+    'x_unit', 'background_correction', 'background_points', 'background_edge', 'background_value',
+    'jacobian', 'normalized', 'range_min_eV', 'range_max_eV', 'auto_start_E_G',
     'start_values', 'lower_bounds', 'upper_bounds', 'fixed', 'warnings');
   const rows = [header];
   for (const spec of fitted) {
@@ -34,8 +35,14 @@ function paramsCsv(ctx) {
     if (ctx.series.enabled) row.push(ctx.seriesValue(spec).value);
     r.popt.forEach((v, i) => row.push(v, r.fixed[i] ? 0 : r.perr[i]));
     const eg = r.popt[0];
+    const pk = r.peak_energy, pkErr = r.peak_energy_err;
+    const pkNm = Number.isFinite(pk) ? HC_EV_NM / pk : null;
+    const bg = s.background;
     row.push(HC_EV_NM / eg, r.perr[0] === null ? null : HC_EV_NM / eg ** 2 * r.perr[0],
-      r.r2, r.rms, r.red_chi2, r.n_points, spec.unit, s.jacobian, s.normalize,
+      pk, pkErr, pkNm, pkErr === null || pkNm === null ? null : pkNm / pk * pkErr,
+      r.r2, r.rms, r.red_chi2, r.n_points, spec.unit,
+      bg.enabled, bg.enabled ? bg.nPoints : null, bg.enabled ? bg.edge : null, r.background,
+      s.jacobian, s.normalize,
       s.range.min, s.range.max, s.autoX0, r.p0_used.join(' '), r.lower.join(' '), r.upper.join(' '),
       r.fixed.map((f) => (f ? 1 : 0)).join(' '), r.messages.join(' | '));
     rows.push(row);
@@ -129,14 +136,14 @@ export async function runExport(ctx, choices, status) {
     let k = 0;
     for (const s of fitted) {
       status(`Rendering plot ${++k} of ${fitted.length}…`);
-      const fig = spectrumFigure(s, { forExport: true });
+      const fig = spectrumFigure(s, { forExport: true, color: ctx.colorFor(s) });
       for (const f of await figureFiles(fig, stem(s.name), formats)) files.push({ name: dir('plots', f.name), blob: f.blob });
     }
   }
   if (choices.includes('series') && ctx.series.enabled && ctx.seriesPoints.length) {
     status('Rendering series plots…');
     for (const key of SERIES_PARAMS[ctx.model]) {
-      const fig = seriesParamFigure(ctx.seriesPoints, ctx.model, key, ctx.series.kind, { forExport: true });
+      const fig = seriesParamFigure(ctx.seriesPoints, ctx.model, key, ctx.series.kind, { lines: ctx.series.lines });
       for (const f of await figureFiles(fig, `series_${key}`, ['png', 'svg'])) files.push({ name: `series/${f.name}`, blob: f.blob });
     }
     const sf = seriesSpectraFigure(ctx.seriesPoints, ctx.series.kind, { forExport: true });

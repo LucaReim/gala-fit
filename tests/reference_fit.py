@@ -67,5 +67,32 @@ for name, df in files.items():
         print(f"  {n:6s} = {v:.8g} ± {e:.3g}")
     print(f"  R2 = {web['r2']:.6f}, max relative difference website vs notebook = {rel:.2e}")
     ok &= rel < 1e-6
+
+# 2) Background correction: mean of N edge points, before the Jacobian.
+from gala_web import background_correct, model_peak, MODEL_DEFAULTS  # noqa: E402
+w = np.array([400., 450, 500, 550, 600])
+i = np.array([1., 2, 3, 4, 5])
+assert background_correct(w, i, "nm", 2, "low_nm")[1] == 1.5
+assert background_correct(w, i, "nm", 2, "high_nm")[1] == 4.5
+assert background_correct(1239.841984 / w, i, "eV", 2, "low_nm")[1] == 1.5   # lowest nm = highest eV
+assert background_correct(1239.841984 / w, i, "eV", 2, "high_nm")[1] == 4.5
+df = files["examplePL.csv"]
+raw = df["intensity"].values
+bgv = raw[np.argsort(df["wavelength"].values)][:10].mean()
+r_bg = fit_spectrum(df["wavelength"].values, raw, background={"n_points": 10, "edge": "low_nm"})
+r_ref = fit_spectrum(df["wavelength"].values, raw - bgv)
+assert abs(r_bg["background"] - bgv) < 1e-9 and np.allclose(r_bg["popt"], r_ref["popt"])
+print(f"\nbackground correction: OK (subtracted {bgv:.6g})")
+
+# 3) E_max is the maximum of the fitted curve, not x_0 (they differ for w_h != w_l).
+for name, df in files.items():
+    r = fit_spectrum(df["wavelength"].values, df["intensity"].values)
+    e = np.linspace(min(r["energy"]), max(r["energy"]), 200001)
+    brute = e[np.argmax(MODEL_DEFAULTS["GaLa"]["function"](e, *r["popt"]))]
+    assert abs(brute - r["peak_energy"]) < 1e-5, (brute, r["peak_energy"])
+    assert r["peak_energy_err"] is not None and r["peak_energy_err"] > 0
+    print(f"{name}: E_G (x_0) = {r['popt'][0]:.5f} eV, E_max = {r['peak_energy']:.5f} "
+          f"± {r['peak_energy_err']:.1e} eV")
+
 print("\nPASS" if ok else "\nFAIL")
 sys.exit(0 if ok else 1)

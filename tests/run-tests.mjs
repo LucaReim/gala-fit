@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { parseSpectrum, detectUnit } from '../js/parser.js';
 import { valueFromFileName } from '../js/series.js';
+import { wavelengthToRgbArray, cmapBlueOrange, cmapColors, peakColor, OUTSIDE_VISIBLE } from '../js/colors.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = join(here, 'data');
@@ -63,6 +64,19 @@ for (const [name, kind] of [['5samples.txt', 'time'], ['LR23.txt', 'time'], ['LR
   check(`no value in ${name} (${kind})`, valueFromFileName(name, kind) === null,
     JSON.stringify(valueFromFileName(name, kind)));
 }
+
+// 6) Plot colors (same numbers as the matplotlib reference script).
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-12);
+check('rgb 450 nm', near(wavelengthToRgbArray(450), [0, 0.2, 1]));
+check('rgb 600 nm', near(wavelengthToRgbArray(600), [1, 45 / 65, 0]));
+check('rgb 400 nm falloff', near(wavelengthToRgbArray(400), [2 / 3 * 0.65, 0, 0.65]));
+check('rgb 750 nm falloff', near(wavelengthToRgbArray(750), [0.3 + 0.7 * 30 / 80, 0, 0]));
+check('rgb outside', near(wavelengthToRgbArray(900), [0, 0, 0]));
+check('peak color outside visible', peakColor(1.2) === OUTSIDE_VISIBLE);
+check('cmap ends', cmapBlueOrange(0) === 'rgb(86,180,233)' && cmapBlueOrange(1) === 'rgb(230,159,0)');
+check('cmap middle stop', cmapBlueOrange(0.5) === 'rgb(51,34,136)');
+check('cmap halfway between stops', cmapBlueOrange(0.125) === 'rgb(43,147,206)', cmapBlueOrange(0.125));
+check('cmap colors n=1', cmapColors(1)[0] === cmapBlueOrange(0));
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

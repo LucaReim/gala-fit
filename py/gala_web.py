@@ -7,10 +7,17 @@ unmodified model code from https://github.com/leoluber/gala
 reproduces the preprocessing and fitting steps of the ``fitGaLa.ipynb``
 notebook:
 
+0. background correction (optional, off by default): the mean intensity of
+   the first or last N points of the raw spectrum is subtracted from all
+   intensities, before the Jacobian conversion,
 1. wavelength (nm) -> energy (eV) with the Jacobian (optional),
 2. normalization to the spectral maximum (optional),
 3. ``scipy.optimize.curve_fit`` with start values and bounds,
    where the start value of x_0 is set to the energy of the spectral maximum.
+
+Note on E_G: the fit parameter x_0 (shown as E_G) is the center of the
+Gaussian. With w_h != w_l the maximum of the fitted GaLa curve lies
+elsewhere, so it is reported separately as ``peak_energy``.
 
 The JavaScript side calls :func:`fit_json` with a JSON string and receives a
 JSON string back, so no Python objects cross the worker boundary.
@@ -109,16 +116,54 @@ def defaults_json():
 # Preprocessing
 # =============================================================================
 
-def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
-               e_range=None):
+def background_correct(x, intensity, unit="nm", n_points=10, edge="low_nm"):
     """
-    Convert raw data to a normalized energy-domain spectrum.
+    Subtract the mean intensity of ``n_points`` edge points from all points.
 
-    Returns (energy, intensity, in_range_mask). Energy is ascending.
-    Normalization uses the maximum inside the fit range.
+    ``edge`` = "low_nm": the points with the lowest wavelength (highest
+    energy); "high_nm": the points with the highest wavelength (lowest
+    energy). Works on the raw data, i.e. before the Jacobian conversion.
+    Returns (corrected_intensity, background).
     """
     x = np.asarray(x, dtype=float)
     intensity = np.asarray(intensity, dtype=float)
+    n_points = int(n_points)
+    if n_points < 1:
+        raise ValueError("Background correction: use at least 1 edge point.")
+    if n_points >= len(x):
+        raise ValueError(f"Background correction: {n_points} edge points "
+                         f"requested, but the spectrum has only {len(x)} points.")
+    if edge not in ("low_nm", "high_nm"):
+        raise ValueError(f"Unknown background edge {edge!r}.")
+    # Order the points from the lowest to the highest wavelength.
+    key = x if unit == "nm" else -x
+    order = np.argsort(key, kind="stable")
+    idx = order[:n_points] if edge == "low_nm" else order[-n_points:]
+    background = float(np.mean(intensity[idx]))
+    return intensity - background, background
+
+
+def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
+               e_range=None, background=None):
+    """
+    Convert raw data to a normalized energy-domain spectrum.
+
+    ``background`` is None (no correction) or a dict with keys n_points and
+    edge, see :func:`background_correct`.
+
+    Returns (energy, intensity, in_range_mask, info). Energy is ascending.
+    Normalization uses the maximum inside the fit range; info["peak_energy"]
+    is the energy of that maximum (also when not normalizing).
+    """
+    x = np.asarray(x, dtype=float)
+    intensity = np.asarray(intensity, dtype=float)
+    info = {"background": None, "peak_energy": None}
+
+    if background:
+        intensity, bg = background_correct(
+            x, intensity, unit, background.get("n_points", 10),
+            background.get("edge", "low_nm"))
+        info["background"] = bg
 
     if unit == "nm":
         if jacobian:
@@ -140,14 +185,19 @@ def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
         if hi is not None:
             mask &= energy <= hi
 
+    if np.any(mask):
+        k = int(np.flatnonzero(mask)[np.argmax(inten[mask])])
+        peak = inten[k]
+        info["peak_energy"] = float(energy[k])
+    else:
+        peak = np.nan
     if normalize:
-        peak = np.max(inten[mask]) if np.any(mask) else np.nan
         if not np.isfinite(peak) or peak <= 0:
             raise ValueError("Cannot normalize: the maximum intensity in the "
                              "fit range is not positive.")
         inten = inten / peak
 
-    return energy, inten, mask
+    return energy, inten, mask, info
 
 
 # =============================================================================
@@ -159,8 +209,68 @@ def _finite_or_none(v):
     return v if np.isfinite(v) else None
 
 
+def model_peak(func, popt, lo, hi):
+    """
+    Energy of the maximum of the fitted curve func(E, *popt) in [lo, hi].
+
+    The model functions normalize by the maximum over the points they are
+    evaluated on, so the curve is always evaluated on whole grids (one call
+    per grid; the position of the maximum does not depend on that scale):
+    a coarse grid over [lo, hi], a fine grid around its maximum, and a
+    parabola through the three highest fine-grid points.
+    """
+    with np.errstate(all="ignore"):
+        grid = np.linspace(lo, hi, 4001)
+        vals = np.asarray(func(grid, *popt), dtype=float)
+        if not np.any(np.isfinite(vals)):
+            return None
+        k = int(np.nanargmax(vals))
+        a, b = grid[max(k - 1, 0)], grid[min(k + 1, len(grid) - 1)]
+        fine = np.linspace(a, b, 2001)
+        fv = np.asarray(func(fine, *popt), dtype=float)
+        if not np.any(np.isfinite(fv)):
+            return float(grid[k])
+        j = int(np.nanargmax(fv))
+        if 0 < j < len(fine) - 1:
+            y0, y1, y2 = fv[j - 1], fv[j], fv[j + 1]
+            den = y0 - 2 * y1 + y2
+            if np.isfinite(den) and den < 0:
+                step = fine[1] - fine[0]
+                return float(fine[j] + 0.5 * step * (y0 - y2) / den)
+        return float(fine[j])
+
+
+def model_peak_with_error(func, popt, pcov_free, free_idx, lo, hi):
+    """
+    Peak energy E_max of the fitted curve and its 1 sigma uncertainty,
+    propagated from the covariance of the free parameters with a numerical
+    gradient dE_max/dp (central differences).
+    """
+    peak = model_peak(func, popt, lo, hi)
+    if peak is None:
+        return None, None
+    cov = np.asarray(pcov_free, dtype=float)
+    if not free_idx or not np.all(np.isfinite(cov)):
+        return peak, None
+    grad = []
+    for k, i in enumerate(free_idx):
+        sd = np.sqrt(abs(cov[k, k]))
+        h = 0.01 * sd if sd > 0 else max(abs(popt[i]) * 1e-6, 1e-9)
+        up, dn = list(popt), list(popt)
+        up[i] += h
+        dn[i] -= h
+        pu, pd = model_peak(func, up, lo, hi), model_peak(func, dn, lo, hi)
+        if pu is None or pd is None:
+            return peak, None
+        grad.append((pu - pd) / (2 * h))
+    grad = np.array(grad, dtype=float)
+    var = float(grad @ cov @ grad)
+    return peak, (float(np.sqrt(var)) if var >= 0 and np.isfinite(var) else None)
+
+
 def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
-                 normalize=True, e_range=None, params=None, auto_x0=True):
+                 normalize=True, e_range=None, params=None, auto_x0=True,
+                 background=None):
     """
     Fit one spectrum. ``params`` is a list (one entry per model parameter) of
     dicts with keys p0, lower, upper, fixed. Missing entries use defaults.
@@ -184,8 +294,8 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
             upper[i] = float(p.get("upper", upper[i]))
             fixed[i] = bool(p.get("fixed", False))
 
-    energy, inten, mask = preprocess(x, intensity, unit, jacobian, normalize,
-                                     e_range)
+    energy, inten, mask, info = preprocess(x, intensity, unit, jacobian,
+                                           normalize, e_range, background)
     e_fit, i_fit = energy[mask], inten[mask]
     messages = []
 
@@ -259,6 +369,10 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
             messages.append(f"{names[i]} ended at a bound "
                             f"({popt[i]:.6g}). Consider widening the bounds.")
 
+    # Maximum of the fitted curve (differs from x_0 when w_h != w_l).
+    peak_energy, peak_energy_err = model_peak_with_error(
+        func, popt, pcov_free, free_idx, float(e_fit.min()), float(e_fit.max()))
+
     # Smooth model curve over the whole data range for plotting.
     e_dense = np.linspace(energy.min(), energy.max(), 800)
     fit_dense = func(e_dense, *popt)
@@ -278,6 +392,11 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
         "n_points": int(len(e_fit)),
         "n_free": n_free,
         "at_bound": at_bound,
+        "peak_energy": peak_energy,
+        "peak_energy_err": peak_energy_err,
+        "norm_peak_energy": info["peak_energy"],
+        "background": info["background"],
+        "normalized": bool(normalize),
         "messages": messages,
         "energy": energy.tolist(),
         "intensity": inten.tolist(),
@@ -301,6 +420,7 @@ def fit_json(request_json):
             e_range=req.get("range"),
             params=req.get("params"),
             auto_x0=req.get("auto_x0", True),
+            background=req.get("background"),
         )
         return json.dumps({"ok": True, "result": res})
     except Exception as err:  # reported to the user as a readable message
