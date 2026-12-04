@@ -7,13 +7,13 @@
   <meta name="description" content="Fit photoluminescence spectra of semiconductor nanocrystals with the GaLa lineshape, directly in your browser.">
   <link rel="icon" href="assets/logo.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261204c">
   <!-- Pinned third-party libraries (versions also listed in js/config.js) -->
   <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=20261204c"></script>
 </head>
 <body>
   <header class="site-header">
@@ -144,6 +144,10 @@
           <div id="view-messages" class="messages"></div>
           <p class="hint">Tip: check the logarithmic plot. Deviations in the tails can reveal hidden subpopulations.</p>
           <div id="plot-main" class="plot-main"></div>
+          <p class="plot-caption"><strong>Residual</strong> (bottom panel) = data − fit at each point of the fit range.
+            A good fit leaves residuals that scatter randomly around zero. Systematic structure, such as waves,
+            shoulders or a slope, shows where the model does not describe the data: for example a second emission
+            band (subpopulation), a remaining background, or unsuitable fit range limits.</p>
           <div class="table-scroll">
             <table class="result-table" id="result-table"></table>
           </div>

@@ -185,6 +185,7 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
   background: var(--surface); color: var(--text); cursor: pointer; border-radius: 6px;
 }
 .seg[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.plot-caption { font-size: .85rem; color: var(--muted); margin: 6px 0 12px; max-width: 95ch; }
 .hint { font-size: .85rem; color: var(--muted); margin: 8px 0 4px; }
 /* Plots are white "paper" panels in both themes (figure style). */
 .plot-main, .plot-wide, .series-grid > div { background: #fff; border-radius: 6px; overflow: hidden; }
