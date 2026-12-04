@@ -48,8 +48,11 @@ GaLa curve is shifted from `x_0`, so the website also reports `E_max`, the energ
 
 ### Preprocessing order
 
-1. Optional background correction (off by default): mean of the first N points at the chosen edge
-   (lowest nm / highest eV, or highest nm / lowest eV) is subtracted from the raw intensities.
+1. Optional background correction (off by default), on the raw intensities:
+   - *One edge (constant)*: the mean of N points at the chosen edge (lowest nm / highest eV, or highest nm /
+     lowest eV) is subtracted.
+   - *Both edges (linear)*: each edge is averaged with its own number of points (mean x, mean intensity) and
+     the straight line through both averages is subtracted, which removes a sloped background.
 2. Wavelength data: conversion to energy with the Jacobian (optional).
 3. Normalization to the maximum inside the fit range (optional).
 

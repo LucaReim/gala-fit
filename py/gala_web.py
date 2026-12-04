@@ -7,9 +7,9 @@ unmodified model code from https://github.com/leoluber/gala
 reproduces the preprocessing and fitting steps of the ``fitGaLa.ipynb``
 notebook:
 
-0. background correction (optional, off by default): the mean intensity of
-   the first or last N points of the raw spectrum is subtracted from all
-   intensities, before the Jacobian conversion,
+0. background correction (optional, off by default), before the Jacobian
+   conversion: either a constant (mean of N points at one edge) or a
+   straight line through the means of both edges,
 1. wavelength (nm) -> energy (eV) with the Jacobian (optional),
 2. normalization to the spectral maximum (optional),
 3. ``scipy.optimize.curve_fit`` with start values and bounds,
@@ -116,17 +116,8 @@ def defaults_json():
 # Preprocessing
 # =============================================================================
 
-def background_correct(x, intensity, unit="nm", n_points=10, edge="low_nm"):
-    """
-    Subtract the mean intensity of ``n_points`` edge points from all points.
-
-    ``edge`` = "low_nm": the points with the lowest wavelength (highest
-    energy); "high_nm": the points with the highest wavelength (lowest
-    energy). Works on the raw data, i.e. before the Jacobian conversion.
-    Returns (corrected_intensity, background).
-    """
-    x = np.asarray(x, dtype=float)
-    intensity = np.asarray(intensity, dtype=float)
+def _edge_indices(x, unit, n_points, edge):
+    """Indices of the n_points raw points at the given edge."""
     n_points = int(n_points)
     if n_points < 1:
         raise ValueError("Background correction: use at least 1 edge point.")
@@ -138,9 +129,48 @@ def background_correct(x, intensity, unit="nm", n_points=10, edge="low_nm"):
     # Order the points from the lowest to the highest wavelength.
     key = x if unit == "nm" else -x
     order = np.argsort(key, kind="stable")
-    idx = order[:n_points] if edge == "low_nm" else order[-n_points:]
+    return order[:n_points] if edge == "low_nm" else order[-n_points:]
+
+
+def background_correct(x, intensity, unit="nm", n_points=10, edge="low_nm"):
+    """
+    Constant background: subtract the mean intensity of ``n_points`` edge
+    points from all points.
+
+    ``edge`` = "low_nm": the points with the lowest wavelength (highest
+    energy); "high_nm": the points with the highest wavelength (lowest
+    energy). Works on the raw data, i.e. before the Jacobian conversion.
+    Returns (corrected_intensity, background).
+    """
+    x = np.asarray(x, dtype=float)
+    intensity = np.asarray(intensity, dtype=float)
+    idx = _edge_indices(x, unit, n_points, edge)
     background = float(np.mean(intensity[idx]))
     return intensity - background, background
+
+
+def background_correct_linear(x, intensity, unit="nm", n_low_nm=10,
+                              n_high_nm=10):
+    """
+    Linear background through both edges: average n_low_nm points at the
+    lowest wavelength (highest energy) and n_high_nm points at the highest
+    wavelength (lowest energy), each as (mean x, mean intensity), and
+    subtract the straight line through these two points from all
+    intensities. Works on the raw x axis, before the Jacobian conversion.
+    Returns (corrected_intensity, info) with the two edge means.
+    """
+    x = np.asarray(x, dtype=float)
+    intensity = np.asarray(intensity, dtype=float)
+    lo = _edge_indices(x, unit, n_low_nm, "low_nm")
+    hi = _edge_indices(x, unit, n_high_nm, "high_nm")
+    if len(np.intersect1d(lo, hi)):
+        raise ValueError("Background correction: the two edges overlap. "
+                         "Use fewer edge points.")
+    x1, y1 = float(np.mean(x[lo])), float(np.mean(intensity[lo]))
+    x2, y2 = float(np.mean(x[hi])), float(np.mean(intensity[hi]))
+    slope = (y2 - y1) / (x2 - x1)
+    line = y1 + slope * (x - x1)
+    return intensity - line, {"low_nm_mean": y1, "high_nm_mean": y2}
 
 
 def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
@@ -148,8 +178,10 @@ def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
     """
     Convert raw data to a normalized energy-domain spectrum.
 
-    ``background`` is None (no correction) or a dict with keys n_points and
-    edge, see :func:`background_correct`.
+    ``background`` is None (no correction) or a dict: mode "constant" with
+    keys n_points and edge (see :func:`background_correct`), or mode
+    "linear" with keys n_low_nm and n_high_nm (see
+    :func:`background_correct_linear`).
 
     Returns (energy, intensity, in_range_mask, info). Energy is ascending.
     Normalization uses the maximum inside the fit range; info["peak_energy"]
@@ -160,10 +192,19 @@ def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
     info = {"background": None, "peak_energy": None}
 
     if background:
-        intensity, bg = background_correct(
-            x, intensity, unit, background.get("n_points", 10),
-            background.get("edge", "low_nm"))
-        info["background"] = bg
+        mode = background.get("mode", "constant")
+        if mode == "linear":
+            intensity, edges = background_correct_linear(
+                x, intensity, unit, background.get("n_low_nm", 10),
+                background.get("n_high_nm", 10))
+            info["background"] = {"mode": "linear", **edges}
+        elif mode == "constant":
+            intensity, bg = background_correct(
+                x, intensity, unit, background.get("n_points", 10),
+                background.get("edge", "low_nm"))
+            info["background"] = {"mode": "constant", "value": bg}
+        else:
+            raise ValueError(f"Unknown background mode {mode!r}.")
 
     if unit == "nm":
         if jacobian:
