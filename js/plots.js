@@ -6,9 +6,9 @@
  * ticks pointing inward on all four sides, no grid, colored data and a
  * thin black GaLa fit.
  */
-import { MODELS } from './models.js?v=20261204i';
-import { HC_EV_NM } from './config.js?v=20261204i';
-import { OUTSIDE_VISIBLE } from './colors.js?v=20261204i';
+import { MODELS } from './models.js?v=20261204k';
+import { HC_EV_NM } from './config.js?v=20261204k';
+import { OUTSIDE_VISIBLE } from './colors.js?v=20261204k';
 
 const INK = '#000000';
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -35,6 +35,27 @@ function baseLayout() {
       bordercolor: INK, borderwidth: 0.5, font: { size: 11 } },
     hovermode: 'closest',
   };
+}
+
+/**
+ * Exported figures are drawn at a physical size like the lab's matplotlib
+ * figures (100 px per inch: one panel 4 x 3.5 in), with a tight layout, and
+ * rendered at a higher scale for print resolution (see export.js).
+ */
+export const EXPORT_PANEL = { width: 400, height: 350 };
+
+function tightForExport(layout) {
+  layout.font.size = 12;
+  layout.legend.font = { size: 10 };
+  // tight layout: small fixed margins, Plotly grows them just enough for the labels
+  layout.margin = { l: 8, r: 8, t: 8, b: 8 };
+  for (const [k, ax] of Object.entries(layout)) {
+    if (!/^[xy]axis\d*$/.test(k)) continue;
+    ax.automargin = true;
+    ax.ticklen = 4;
+    if (ax.title) ax.title = { ...ax.title, standoff: 4 };
+  }
+  return layout;
 }
 
 /** Thin horizontal black line at y over the full x range (drawn as a trace so it works on log axes). */
@@ -156,16 +177,20 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
     });
   }
   if (forExport) {
-    layout.title = { text: spec.name, x: 0.01, xanchor: 'left', font: { size: 13 } };
-    layout.margin.t = 56;
-    layout.legend.y = 1;
+    // less space reserved between the panels and the residual strip
+    layout.yaxis.domain = [0.35, 1];
+    layout.yaxis2.domain = [0.35, 1];
+    layout.yaxis3.domain = [0, 0.22];
+    tightForExport(layout);
+    // two panels side by side (4 x 3.5 in each) plus the residual strip
+    return { data, layout, exportSize: { width: 2 * EXPORT_PANEL.width, height: EXPORT_PANEL.height + 150 } };
   }
   return { data, layout };
 }
 
 /** Display metadata of the values that can be plotted against time or temperature. */
 export function seriesParamMeta(model, key) {
-  if (key === 'E_max') return { plain: 'E_max (peak of fit)', unit: 'eV' };
+  if (key === 'E_max') return { label: 'E<sub>max</sub>', plain: 'E_max', unit: 'eV' };
   return MODELS[model].params.find((p) => p.key === key);
 }
 
@@ -179,14 +204,15 @@ function seriesValueOf(result, model, key) {
  * Value-vs-parameter plot for series analysis.
  * points: [{name, value, result, color}], opts.lines: draw gray connecting lines.
  */
-export function seriesParamFigure(points, model, paramKey, kind, { lines = true } = {}) {
+export function seriesParamFigure(points, model, paramKey, kind, { lines = true, forExport = false } = {}) {
   const meta = seriesParamMeta(model, paramKey);
   const pts = [...points].sort((a, b) => a.value - b.value);
   const vals = pts.map((p) => seriesValueOf(p.result, model, paramKey));
   const layout = baseLayout();
   layout.showlegend = false;
   layout.margin = { l: 72, r: 16, t: 14, b: 50 };
-  const title = `${meta.plain}${meta.unit ? ` (${meta.unit})` : ''}`;
+  // HTML label: real subscripts (E<sub>G</sub>, w<sub>h</sub>) instead of underscores
+  const title = `${meta.label}${meta.unit ? ` (${meta.unit})` : ''}`;
   layout.xaxis = axisStyle({ title: { text: kind === 'time' ? 'Time (s)' : 'Temperature (K)' } });
   layout.yaxis = axisStyle({ title: { text: title }, exponentformat: 'none' });
   const data = [];
@@ -202,6 +228,7 @@ export function seriesParamFigure(points, model, paramKey, kind, { lines = true 
     marker: { color: pts.map((p) => p.color), size: 8, line: { color: INK, width: 0.5 } },
     hovertemplate: '%{text}<br>%{x:.4g}: %{y:.5g}<extra></extra>',
   });
+  if (forExport) return { data, layout: tightForExport(layout), exportSize: { ...EXPORT_PANEL } };
   return { data, layout };
 }
 
@@ -233,11 +260,12 @@ export function seriesSpectraFigure(points, kind, { forExport = false, style = {
   }
   const yLabel = norm ? 'PL intensity (norm.)' : 'PL intensity (a.u.)';
   const layout = baseLayout();
-  layout.margin.t = forExport ? 40 : 20;
+  layout.margin.t = 20;
   layout.xaxis = axisStyle({ title: { text: 'Energy (eV)' }, ...(xrange ? { range: xrange } : {}) });
   layout.yaxis = log
     ? axisStyle({ type: 'log', range: logRange(allPos), title: { text: yLabel }, exponentformat: 'power' })
     : axisStyle({ title: { text: yLabel }, ...(norm ? { range: [0, 1.05] } : {}) });
+  if (forExport) return { data, layout: tightForExport(layout), exportSize: { ...EXPORT_PANEL } };
   return { data, layout };
 }
 
