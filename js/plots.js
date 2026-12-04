@@ -3,12 +3,12 @@
  * figure can be drawn on the page or rendered off-screen for export.
  *
  * Style follows the lab's matplotlib figures: white panels, black frame,
- * ticks pointing inward on all four sides, no grid, a thin black line at
- * half maximum, colored data and a thin black GaLa fit.
+ * ticks pointing inward on all four sides, no grid, colored data and a
+ * thin black GaLa fit.
  */
-import { MODELS } from './models.js?v=20261204g';
-import { HC_EV_NM } from './config.js?v=20261204g';
-import { OUTSIDE_VISIBLE } from './colors.js?v=20261204g';
+import { MODELS } from './models.js?v=20261204i';
+import { HC_EV_NM } from './config.js?v=20261204i';
+import { OUTSIDE_VISIBLE } from './colors.js?v=20261204i';
 
 const INK = '#000000';
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -128,10 +128,6 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
   const xrange = plotRange(style, xr) || [xr[0] - pad, xr[1] + pad];
   const visible = (e) => e >= xrange[0] && e <= xrange[1];
   data.push(hLine(xrange[0], xrange[1], 0, { xaxis: 'x3', yaxis: 'y3' }));
-  if (norm) {
-    data.unshift(hLine(xrange[0], xrange[1], 0.5));
-    data.unshift(hLine(xrange[0], xrange[1], 0.5, { xaxis: 'x2', yaxis: 'y2' }));
-  }
 
   const yLabel = norm ? 'PL intensity (norm.)' : 'PL intensity (a.u.)';
   const linExtra = norm ? { range: [Math.min(0, ...yIn.filter((v, k) => v !== null && visible(E[k]))) * 1.05, 1.05] } : {};
@@ -209,8 +205,11 @@ export function seriesParamFigure(points, model, paramKey, kind, { lines = true 
   return { data, layout };
 }
 
-/** All spectra of a series in a linear and a logarithmic panel, colored along the series. */
-export function seriesSpectraFigure(points, kind, { forExport = false, style = {} } = {}) {
+/**
+ * All spectra of a series in one plot, colored along the series.
+ * opts.log: logarithmic intensity axis (otherwise linear).
+ */
+export function seriesSpectraFigure(points, kind, { forExport = false, style = {}, log = false } = {}) {
   const dots = !!style.dots;
   const pts = [...points].sort((a, b) => a.value - b.value);
   const unit = kind === 'time' ? 's' : 'K';
@@ -228,23 +227,17 @@ export function seriesSpectraFigure(points, kind, { forExport = false, style = {
     const r = p.result;
     allPos.push(...r.intensity.filter((v, k) => v > 0 && visible(r.energy[k])));
     const label = `${formatValue(p.value)} ${unit}`;
-    const hover = `${p.name}<br>E = %{x:.4f} eV<br>I = %{y:.4g}<extra></extra>`;
-    data.push({ x: r.energy, y: r.intensity, type: 'scatter', ...dataStyle(p.color, dots), name: label,
-      legendgroup: label, hovertemplate: hover });
-    data.push({ x: r.energy, y: r.intensity.map((v) => (v > 0 ? v : null)), xaxis: 'x2', yaxis: 'y2',
-      type: 'scatter', ...dataStyle(p.color, dots), name: label, legendgroup: label,
-      showlegend: false, hovertemplate: hover });
-  }
-  if (norm && pts.length) {
-    data.unshift(hLine(emin, emax, 0.5), hLine(emin, emax, 0.5, { xaxis: 'x2', yaxis: 'y2' }));
+    data.push({ x: r.energy, y: log ? r.intensity.map((v) => (v > 0 ? v : null)) : r.intensity,
+      type: 'scatter', ...dataStyle(p.color, dots), name: label,
+      hovertemplate: `${p.name}<br>E = %{x:.4f} eV<br>I = %{y:.4g}<extra></extra>` });
   }
   const yLabel = norm ? 'PL intensity (norm.)' : 'PL intensity (a.u.)';
   const layout = baseLayout();
   layout.margin.t = forExport ? 40 : 20;
-  layout.xaxis = axisStyle({ domain: [0, 0.46], anchor: 'y', title: { text: 'Energy (eV)' }, ...(xrange ? { range: xrange } : {}) });
-  layout.yaxis = axisStyle({ anchor: 'x', title: { text: yLabel }, ...(norm ? { range: [0, 1.05] } : {}) });
-  layout.xaxis2 = axisStyle({ domain: [0.56, 1], anchor: 'y2', matches: 'x', title: { text: 'Energy (eV)' } });
-  layout.yaxis2 = axisStyle({ anchor: 'x2', type: 'log', range: logRange(allPos), title: { text: yLabel }, exponentformat: 'power' });
+  layout.xaxis = axisStyle({ title: { text: 'Energy (eV)' }, ...(xrange ? { range: xrange } : {}) });
+  layout.yaxis = log
+    ? axisStyle({ type: 'log', range: logRange(allPos), title: { text: yLabel }, exponentformat: 'power' })
+    : axisStyle({ title: { text: yLabel }, ...(norm ? { range: [0, 1.05] } : {}) });
   return { data, layout };
 }
 

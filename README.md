@@ -58,7 +58,7 @@ GaLa curve is shifted from `x_0`, so the website also reports `E_max`, the energ
 
 ### Plot style and colors
 
-Plots follow the lab's matplotlib style: white panels, inward ticks on all sides, a thin line at half maximum,
+Plots follow the lab's matplotlib style: white panels, inward ticks on all sides,
 the fit as a thin black line. Without series analysis each spectrum is drawn in the color of its peak wavelength
 (the maximum used for normalization); with series analysis all plots use the blue-to-orange color map along the series.
 
