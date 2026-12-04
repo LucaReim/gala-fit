@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=20261204g';
-import { valueFromFileName } from './series.js?v=20261204g';
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204g';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204g';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204g';
-import { peakColor, cmapColors } from './colors.js?v=20261204g';
-import { runExport } from './export.js?v=20261204g';
+import { parseSpectrum, detectUnit } from './parser.js?v=20261204h';
+import { valueFromFileName } from './series.js?v=20261204h';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204h';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204h';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204h';
+import { peakColor, cmapColors } from './colors.js?v=20261204h';
+import { runExport } from './export.js?v=20261204h';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -43,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=20261204g', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=20261204h', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -460,8 +460,10 @@ function renderSeriesPlots() {
     const fig = seriesParamFigure(pts, state.model, key, state.series.kind, { lines: state.series.lines });
     Plotly.react(grid.children[i], fig.data, fig.layout, config);
   });
-  const sf = seriesSpectraFigure(pts, state.series.kind, { style: state.plotStyle });
-  Plotly.react($('#series-spectra'), sf.data, sf.layout, config);
+  for (const log of [false, true]) {
+    const sf = seriesSpectraFigure(pts, state.series.kind, { style: state.plotStyle, log });
+    Plotly.react($(log ? '#series-spectra-log' : '#series-spectra-lin'), sf.data, sf.layout, config);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -736,6 +738,25 @@ function wire() {
   });
 }
 
+/**
+ * Plotly sizes a plot when it is drawn; a plot drawn inside a collapsed
+ * section would keep a default width. Resize every plot when its box changes.
+ */
+function watchPlotSizes() {
+  if (!('ResizeObserver' in window)) return;
+  const ro = new ResizeObserver((entries) => {
+    for (const e of entries) {
+      const el = e.target;
+      if (window.Plotly && el._fullLayout && el.offsetWidth > 0) Plotly.Plots.resize(el);
+    }
+  });
+  const observe = () => $$('.plot-main, .plot-wide, #series-params > div').forEach((el) => {
+    if (!el._galaObserved) { el._galaObserved = true; ro.observe(el); }
+  });
+  observe();
+  new MutationObserver(observe).observe($('#series-params'), { childList: true });
+}
+
 function initTheme() {
   try {
     const t = localStorage.getItem('gala-theme');
@@ -752,6 +773,7 @@ function renderFormulas() {
 
 initTheme();
 wire();
+watchPlotSizes();
 renderFormulas();
 engineReady.then(() => { if (state.spectra.length) renderAll(); }).catch(() => {});
 

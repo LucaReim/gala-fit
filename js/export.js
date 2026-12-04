@@ -2,9 +2,9 @@
  * Export: builds the files the user ticked and downloads them
  * (a single file directly, several files as one ZIP via JSZip).
  */
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204g';
-import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204g';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204g';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204h';
+import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204h';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204h';
 
 const PLOT_W = 1200, PLOT_H = 720;
 
@@ -157,8 +157,11 @@ export async function runExport(ctx, choices, status) {
       const fig = seriesParamFigure(ctx.seriesPoints, ctx.model, key, ctx.series.kind, { lines: ctx.series.lines });
       for (const f of await figureFiles(fig, `series_${key}`, ['png', 'svg'])) files.push({ name: `series/${f.name}`, blob: f.blob });
     }
-    const sf = seriesSpectraFigure(ctx.seriesPoints, ctx.series.kind, { forExport: true, style: ctx.plotStyle });
-    for (const f of await figureFiles(sf, 'series_spectra', ['png', 'svg'])) files.push({ name: `series/${f.name}`, blob: f.blob });
+    for (const log of [false, true]) {
+      const sf = seriesSpectraFigure(ctx.seriesPoints, ctx.series.kind, { forExport: true, style: ctx.plotStyle, log });
+      const base = log ? 'series_spectra_log' : 'series_spectra_linear';
+      for (const f of await figureFiles(sf, base, ['png', 'svg'])) files.push({ name: `series/${f.name}`, blob: f.blob });
+    }
   }
 
   if (files.length === 1) {
