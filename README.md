@@ -17,6 +17,7 @@ If you use GaLa, please cite:
 | Page layout | `index.html`, `css/style.css` |
 | UI, state, tables, series analysis | `js/main.js` |
 | Plotly figures (screen and export) | `js/plots.js` |
+| Plot colors (peak wavelength color, blue-to-orange series map) | `js/colors.js` |
 | Export (CSV, PNG, SVG, PDF, ZIP) | `js/export.js` |
 | File parser (pure JS) | `js/parser.js` |
 | Time/temperature from file names | `js/series.js` |
@@ -38,6 +39,25 @@ jsPDF 2.5.2. Versions are set in `index.html` and `js/config.js`.
 Edit `MODEL_DEFAULTS` in `py/gala_web.py`. GaLa uses `GALA_P0` and `GALA_BOUNDS` from the original
 `py/gala/utils.py`; GaLx has its own entry (same numbers, with `gamma` in place of `w_l`). Users can also change
 everything in the **Advanced settings** panel on the page.
+
+### E_G and E_max
+
+`E_G` is the fit parameter `x_0`, the center of the Gaussian. With `w_h ≠ w_l` the maximum of the fitted
+GaLa curve is shifted from `x_0`, so the website also reports `E_max`, the energy of that maximum
+(found numerically on the fitted curve; its uncertainty is propagated from the fit covariance).
+
+### Preprocessing order
+
+1. Optional background correction (off by default): mean of the first N points at the chosen edge
+   (lowest nm / highest eV, or highest nm / lowest eV) is subtracted from the raw intensities.
+2. Wavelength data: conversion to energy with the Jacobian (optional).
+3. Normalization to the maximum inside the fit range (optional).
+
+### Plot style and colors
+
+Plots follow the lab's matplotlib style: white panels, inward ticks on all sides, a thin line at half maximum,
+the fit as a thin black line. Without series analysis each spectrum is drawn in the color of its peak wavelength
+(the maximum used for normalization); with series analysis all plots use the blue-to-orange color map along the series.
 
 ### One deviation from the original code: numerical overflow in `fastGaLa`
 

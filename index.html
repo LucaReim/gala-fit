@@ -81,7 +81,8 @@
           <thead><tr><th>Parameter</th><th>Start value</th><th>Lower bound</th><th>Upper bound</th><th>Fix</th></tr></thead>
           <tbody></tbody>
         </table>
-        <label class="check"><input type="checkbox" id="auto-x0" checked> Start E<sub>G</sub> at the energy of the spectral maximum</label>
+        <label class="check"><input type="checkbox" id="auto-x0" checked> <span>Start E<sub>G</sub> at the energy of the spectral maximum
+          <span class="muted small">(the start value is then set for each spectrum; the field shows the value for the selected one)</span></span></label>
         <div class="settings-grid">
           <fieldset>
             <legend>Fit range (energy, eV)</legend>
@@ -98,6 +99,18 @@
           </fieldset>
           <fieldset>
             <legend>Preprocessing</legend>
+            <label class="check"><input type="checkbox" id="bg-correct"> Background correction</label>
+            <div class="sub-options" id="bg-options" hidden>
+              <label>Edge points <input type="number" id="bg-points" min="1" step="1" value="10"></label>
+              <label>Edge
+                <select id="bg-edge">
+                  <option value="low_nm">lowest nm / highest eV</option>
+                  <option value="high_nm">highest nm / lowest eV</option>
+                </select>
+              </label>
+              <p class="muted small">The mean intensity of these points is subtracted from all intensities
+                (for wavelength data before the Jacobian conversion).</p>
+            </div>
             <label class="check"><input type="checkbox" id="jacobian" checked> Apply Jacobian (nm → eV)</label>
             <label class="check"><input type="checkbox" id="normalize" checked> Normalize to maximum</label>
             <p class="muted small" id="normalize-hint" hidden>Without normalization, adjust the bounds of A and y to your intensity scale.</p>
@@ -153,6 +166,7 @@
             <label class="check"><input type="checkbox" id="series-enable"> Enable series analysis</label>
             <label><input type="radio" name="series-kind" value="time" checked> Time</label>
             <label><input type="radio" name="series-kind" value="temperature"> Temperature</label>
+            <label class="check"><input type="checkbox" id="series-lines" checked> Connect points with lines</label>
           </div>
           <div id="series-content" hidden>
             <div id="series-messages" class="messages"></div>
@@ -191,14 +205,17 @@
         <div class="formula" data-tex="\mathrm{GaLa}(E) \propto \left(G_\sigma * T_{w_l,w_h}\right)(E - E_G)"></div>
         <div class="formula" data-tex="G_\sigma(\varepsilon) = e^{-\varepsilon^2/(2\sigma^2)}, \qquad T_{w_l,w_h}(\varepsilon) = \begin{cases} e^{\varepsilon/w_l}, & \varepsilon \le 0 \\ e^{-\varepsilon/w_h}, & \varepsilon \ge 0 \end{cases}"></div>
         <ul class="param-about">
-          <li><strong>E<sub>G</sub></strong> (eV): center of the Gaussian, the characteristic emission energy of the ensemble.</li>
+          <li><strong>E<sub>G</sub></strong> (eV): center of the Gaussian (fit parameter x<sub>0</sub>), the characteristic emission energy of the ensemble.
+            Because the tails are asymmetric (w<sub>h</sub> ≠ w<sub>l</sub>), the maximum of the fitted curve is shifted from E<sub>G</sub>;
+            it is reported separately as <strong>E<sub>max</sub></strong> (peak of the fit).</li>
           <li><strong>σ</strong> (meV): standard deviation of the Gaussian, describing inhomogeneous broadening.</li>
           <li><strong>w<sub>h</sub></strong> (meV): width of the exponential tail on the high-energy side.</li>
           <li><strong>w<sub>l</sub></strong> (meV): width of the exponential tail on the low-energy side.</li>
           <li><strong>y</strong> and <strong>A</strong>: baseline and amplitude of the normalized spectrum (practically fixed by default).</li>
         </ul>
         <p>Wavelength data are converted to energy with E = hc/λ (hc = 1239.841984 eV nm) and the Jacobian
-          I<sub>E</sub> = I<sub>λ</sub> λ²/hc, then normalized to the maximum. GaLx replaces the low-energy
+          I<sub>E</sub> = I<sub>λ</sub> λ²/hc, then normalized to the maximum. An optional background correction
+          subtracts the mean intensity of a chosen number of edge points before this conversion. GaLx replaces the low-energy
           Laplace tail with a Lorentzian of half width γ. The fit uses <code>scipy.optimize.curve_fit</code>;
           uncertainties are 1σ from the covariance matrix.</p>
       </div>
@@ -208,7 +225,6 @@
   <footer class="site-footer">
     <div class="wrap">
       <p>Model code: <a href="https://github.com/leoluber/gala" target="_blank" rel="noopener">github.com/leoluber/gala</a> (MIT license) ·
-        Preprint: <a href="https://doi.org/10.21203/rs.3.rs-8603272/v1" target="_blank" rel="noopener">doi:10.21203/rs.3.rs-8603272/v1</a> ·
         Paper: <a href="https://doi.org/10.1021/acs.nanolett.6c04076" target="_blank" rel="noopener">Nano Lett. 2026</a></p>
       <p class="muted small">Fits run locally with Pyodide (Python in WebAssembly), numpy and scipy. Plots by Plotly.</p>
     </div>
