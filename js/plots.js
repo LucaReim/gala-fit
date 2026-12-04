@@ -6,9 +6,9 @@
  * ticks pointing inward on all four sides, no grid, colored data and a
  * thin black GaLa fit.
  */
-import { MODELS } from './models.js?v=20261204k';
-import { HC_EV_NM } from './config.js?v=20261204k';
-import { OUTSIDE_VISIBLE } from './colors.js?v=20261204k';
+import { MODELS } from './models.js?v=20261204l';
+import { HC_EV_NM } from './config.js?v=20261204l';
+import { OUTSIDE_VISIBLE } from './colors.js?v=20261204l';
 
 const INK = '#000000';
 const FONT = 'Arial, Helvetica, sans-serif';

@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=20261204k';
-import { valueFromFileName } from './series.js?v=20261204k';
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204k';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204k';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204k';
-import { peakColor, cmapColors } from './colors.js?v=20261204k';
-import { runExport } from './export.js?v=20261204k';
+import { parseSpectrum, detectUnit } from './parser.js?v=20261204l';
+import { valueFromFileName } from './series.js?v=20261204l';
+import { MODELS, SERIES_PARAMS } from './models.js?v=20261204l';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204l';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204l';
+import { peakColor, cmapColors } from './colors.js?v=20261204l';
+import { runExport } from './export.js?v=20261204l';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -25,7 +25,7 @@ const state = {
   spectra: [],             // see addSpectrum()
   selectedId: null,
   series: { enabled: false, kind: 'time', lines: true },
-  plotStyle: { dots: false, range: { min: null, max: null } },  // display only, no refit
+  plotStyle: { dots: true, range: { min: null, max: null } },  // display only, no refit
 };
 let nextId = 1;
 
@@ -43,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=20261204k', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=20261204l', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -652,7 +652,7 @@ function wire() {
     updateBgMode();
     $('#plot-min').value = '';
     $('#plot-max').value = '';
-    $('input[name="line-style"][value="lines"]').checked = true;
+    $('input[name="line-style"][value="dots"]').checked = true;
     readPlotStyle();
     $('#range-min').value = '';
     $('#range-max').value = '';
