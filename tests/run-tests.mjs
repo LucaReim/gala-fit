@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { parseSpectrum, detectUnit } from '../js/parser.js';
 import { valueFromFileName } from '../js/series.js';
+import { CSV_CITE_LINE } from '../js/config.js';
 import { wavelengthToRgbArray, cmapBlueOrange, cmapColors, peakColor, OUTSIDE_VISIBLE } from '../js/colors.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -77,6 +78,26 @@ check('cmap ends', cmapBlueOrange(0) === 'rgb(86,180,233)' && cmapBlueOrange(1) 
 check('cmap middle stop', cmapBlueOrange(0.5) === 'rgb(51,34,136)');
 check('cmap halfway between stops', cmapBlueOrange(0.125) === 'rgb(43,147,206)', cmapBlueOrange(0.125));
 check('cmap colors n=1', cmapColors(1)[0] === cmapBlueOrange(0));
+
+// 8) CSV citation line: a single quoted cell with the DOI only.
+check('csv cite line', CSV_CITE_LINE === '"Please cite: DOI 10.1021/acs.nanolett.6c04076"', CSV_CITE_LINE);
+
+// 7) Cache busting: every local script/style URL carries the same ?v=<version>.
+{
+  const root = join(here, '..');
+  const files = ['index.html', ...readdirSync(join(root, 'js')).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`)];
+  const versions = new Set();
+  for (const f of files) {
+    const src = readFileSync(join(root, f), 'utf8');
+    for (const m of src.matchAll(/from\s+'(\.\/[^']+)'|new URL\('(\.\/worker[^']*)'|(?:src|href)="((?:js|css)\/[^"]+)"/g)) {
+      const url = m[1] || m[2] || m[3];
+      const v = url.match(/\?v=([\w.-]+)$/);
+      check(`version on ${url} in ${f}`, !!v);
+      if (v) versions.add(v[1]);
+    }
+  }
+  check('one asset version everywhere', versions.size === 1, [...versions].join(', '));
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

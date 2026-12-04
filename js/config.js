@@ -18,8 +18,10 @@ export const CITATION = {
   doi: 'https://doi.org/10.1021/acs.nanolett.6c04076',
 };
 
-/** First line of every exported CSV file. */
-export const CSV_CITE_LINE =
-  '# Fitted with the GaLa lineshape. If you use these results, please cite: ' + CITATION.text;
+/**
+ * First line of every exported CSV file: one quoted cell, so commas or
+ * semicolons never split it into several cells in spreadsheet programs.
+ */
+export const CSV_CITE_LINE = '"Please cite: DOI 10.1021/acs.nanolett.6c04076"';
 
 export const HC_EV_NM = 1239.841984;

@@ -124,3 +124,10 @@ No build step is needed. The empty `.nojekyll` file tells GitHub Pages to serve 
 
 Website code: see `LICENSE`. The model code in `py/gala/` is copied from
 [leoluber/gala](https://github.com/leoluber/gala) (MIT License, © 2026 Leo Luber, see `py/gala/LICENSE`).
+
+## Releasing changes (cache busting)
+
+GitHub Pages lets browsers cache files for 10 minutes, so after an update a browser could combine the new
+`index.html` with old cached scripts. Every local JS/CSS URL therefore carries `?v=<version>`. Before merging
+a change, run `node tools/set-version.mjs` (or `node tools/set-version.mjs <name>`) to set a new version
+everywhere; `node tests/run-tests.mjs` checks that all URLs carry the same version.

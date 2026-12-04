@@ -22,7 +22,8 @@ async function init(indexURL) {
   postMessage({ type: 'status', text: 'Loading GaLa model code…' });
   pyodide.FS.mkdirTree('/home/pyodide/gala');
   for (const f of PY_FILES) {
-    const resp = await fetch(new URL('../py/' + f, self.location.href));
+    // same ?v=<version> as this worker's URL, so a new release never runs old Python code
+    const resp = await fetch(new URL('../py/' + f + self.location.search, self.location.href));
     if (!resp.ok) throw new Error(`Could not load py/${f} (${resp.status})`);
     pyodide.FS.writeFile('/home/pyodide/' + f, await resp.text());
   }
