@@ -8,13 +8,13 @@
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/style.css?v=202612071233">
+  <link rel="stylesheet" href="css/style.css?v=202612071253">
   <!-- Pinned third-party libraries (versions also listed in js/config.js) -->
   <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
-  <script type="module" src="js/main.js?v=202612071233"></script>
+  <script type="module" src="js/main.js?v=202612071253"></script>
 </head>
 <body>
   <header class="site-header">
@@ -87,14 +87,19 @@
         <div class="settings-grid">
           <fieldset>
             <legend>Fit settings</legend>
-            <h3 class="subhead">Fit range (energy, eV)</h3>
-            <label>Min <input type="number" id="range-min" step="0.001" placeholder="full"></label>
-            <label>Max <input type="number" id="range-max" step="0.001" placeholder="full"></label>
+            <h3 class="subhead">Fit range</h3>
+            <div class="range-row"><span class="range-unit">eV</span>
+              <label>Min <input type="number" id="range-min" step="any" placeholder="full"></label>
+              <label>Max <input type="number" id="range-max" step="any" placeholder="full"></label></div>
+            <div class="range-row"><span class="range-unit">nm</span>
+              <label>Min <input type="number" id="range-min-nm" step="any" placeholder="full"></label>
+              <label>Max <input type="number" id="range-max-nm" step="any" placeholder="full"></label></div>
+            <p class="muted small">Enter either unit; the other is filled in (λ = hc / E).</p>
             <div class="btn-row tight">
               <button type="button" class="btn small ghost" id="range-pick">Select on plot</button>
               <button type="button" class="btn small ghost" id="range-clear">Full range</button>
             </div>
-            <h3 class="subhead">x-axis unit</h3>
+            <h3 class="subhead">x column of raw file</h3>
             <label><input type="radio" name="unit" value="auto" checked> Auto-detect</label>
             <label><input type="radio" name="unit" value="nm"> Wavelength (nm)</label>
             <label><input type="radio" name="unit" value="eV"> Energy (eV)</label>
@@ -133,9 +138,14 @@
           </fieldset>
           <fieldset>
             <legend>Plot style</legend>
-            <h3 class="subhead">Plot range (energy, eV)</h3>
-            <label>Min <input type="number" id="plot-min" step="0.001" placeholder="auto"></label>
-            <label>Max <input type="number" id="plot-max" step="0.001" placeholder="auto"></label>
+            <h3 class="subhead">Plot range</h3>
+            <div class="range-row"><span class="range-unit">eV</span>
+              <label>Min <input type="number" id="plot-min" step="any" placeholder="auto"></label>
+              <label>Max <input type="number" id="plot-max" step="any" placeholder="auto"></label></div>
+            <div class="range-row"><span class="range-unit">nm</span>
+              <label>Min <input type="number" id="plot-min-nm" step="any" placeholder="auto"></label>
+              <label>Max <input type="number" id="plot-max-nm" step="any" placeholder="auto"></label></div>
+            <p class="muted small">Enter either unit; the other is filled in (λ = hc / E).</p>
             <div class="btn-row tight">
               <button type="button" class="btn small ghost" id="plot-range-clear">Automatic</button>
             </div>

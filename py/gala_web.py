@@ -339,8 +339,22 @@ def curve_on_grid(func, names, popt, ref, grid):
     return amp * ratio * both[len(ref):] + y
 
 
+def dense_energy_limits(energy, e_range):
+    """
+    Energy limits of the plotted fit curve: the fit range from the settings,
+    limited to the data. Without a fit range, the whole data range.
+    """
+    lo, hi = float(np.nanmin(energy)), float(np.nanmax(energy))
+    if e_range is not None:
+        if e_range[0] is not None:
+            lo = max(lo, float(e_range[0]))
+        if e_range[1] is not None:
+            hi = min(hi, float(e_range[1]))
+    return lo, hi
+
+
 def wavelength_view(x, unit, jacobian, normalize, e_range, info, func, names,
-                    popt, e_fit, n_dense=1000):
+                    popt, e_fit, n_dense=2000):
     """
     The spectrum and the fit on a wavelength axis, for plotting in nm.
 
@@ -376,7 +390,9 @@ def wavelength_view(x, unit, jacobian, normalize, e_range, info, func, names,
         if hi is not None:
             mask &= energy <= hi
     fit = curve_on_grid(func, names, popt, e_fit, energy) * back(lam)
-    lam_dense = np.linspace(lam.min(), lam.max(), n_dense)
+    # fit curve only over the fit range (2000 points, evenly spaced in nm)
+    e_lo, e_hi = dense_energy_limits(energy, e_range)
+    lam_dense = np.linspace(HC_EV_NM / e_hi, HC_EV_NM / e_lo, n_dense)
     fit_dense = curve_on_grid(func, names, popt, e_fit, e_of(lam_dense)) \
         * back(lam_dense)
     norm = 1.0
@@ -500,8 +516,8 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
     peak_energy, peak_energy_err = model_peak_with_error(
         func, popt, pcov_free, free_idx, float(e_fit.min()), float(e_fit.max()))
 
-    # Smooth model curve for plotting: 1000 points over the whole data range.
-    e_dense = np.linspace(energy.min(), energy.max(), 1000)
+    # Smooth model curve for plotting: 2000 points over the fit range only.
+    e_dense = np.linspace(*dense_energy_limits(energy, e_range), 2000)
     fit_dense = curve_on_grid(func, names, popt, e_fit, e_dense)
     nm_view = wavelength_view(x, unit, jacobian, normalize, e_range, info,
                               func, names, popt, e_fit)

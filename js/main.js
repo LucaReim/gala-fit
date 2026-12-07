@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=202612071233';
-import { valueFromFileName } from './series.js?v=202612071233';
-import { MODELS, SERIES_PARAMS } from './models.js?v=202612071233';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=202612071233';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=202612071233';
-import { peakColor, cmapColors } from './colors.js?v=202612071233';
-import { runExport } from './export.js?v=202612071233';
+import { parseSpectrum, detectUnit } from './parser.js?v=202612071253';
+import { valueFromFileName } from './series.js?v=202612071253';
+import { MODELS, SERIES_PARAMS } from './models.js?v=202612071253';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=202612071253';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=202612071253';
+import { peakColor, cmapColors } from './colors.js?v=202612071253';
+import { runExport } from './export.js?v=202612071253';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -43,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=202612071233', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=202612071253', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -576,6 +576,37 @@ function refitAll() {
   fitSpectra(state.spectra);
 }
 
+// ---------------------------------------------------------------------------
+// Range fields in eV and nm. The eV fields are what the fit and plots read;
+// typing in either unit fills in the other one (λ = hc / E, so Min in eV
+// belongs to Max in nm and vice versa).
+// ---------------------------------------------------------------------------
+/** Partner field in the other unit: eV min <-> nm max, eV max <-> nm min. */
+const RANGE_PARTNER = { min: 'max-nm', max: 'min-nm', 'min-nm': 'max', 'max-nm': 'min' };
+
+/** Fill the partner of one range field (prefix "range" or "plot", field "min", "max", "min-nm", "max-nm"). */
+function syncRangeField(prefix, field) {
+  const v = Number($(`#${prefix}-${field}`).value);
+  const ok = $(`#${prefix}-${field}`).value !== '' && Number.isFinite(v) && v > 0;
+  // eV with 4 decimals, nm with 2
+  const toNm = !field.endsWith('-nm');
+  $(`#${prefix}-${RANGE_PARTNER[field]}`).value = !ok ? '' : (HC_EV_NM / v).toFixed(toNm ? 2 : 4);
+}
+
+/** Fill both nm fields from the eV fields. */
+function syncRange(prefix) {
+  syncRangeField(prefix, 'min');
+  syncRangeField(prefix, 'max');
+}
+
+function clearRange(prefix) {
+  for (const s of ['min', 'max', 'min-nm', 'max-nm']) $(`#${prefix}-${s}`).value = '';
+}
+
+function wireRangeFields(prefix) {
+  Object.keys(RANGE_PARTNER).forEach((f) => $(`#${prefix}-${f}`).addEventListener('input', () => syncRangeField(prefix, f)));
+}
+
 let pickingRange = false;
 function attachRangePicker(plotDiv) {
   if (plotDiv._galaPicker) return;
@@ -588,6 +619,7 @@ function attachRangePicker(plotDiv) {
     const er = state.plotStyle.unit === 'nm' ? xr.map((l) => HC_EV_NM / l) : xr;
     $('#range-min').value = Math.min(...er).toFixed(4);
     $('#range-max').value = Math.max(...er).toFixed(4);
+    syncRange('range');
     pickingRange = false;
     Plotly.relayout(plotDiv, { dragmode: 'zoom' });
     $('#advanced').open = true;
@@ -660,12 +692,10 @@ function wire() {
     $('#bg-points-low').value = 10;
     $('#bg-points-high').value = 10;
     updateBgMode();
-    $('#plot-min').value = '';
-    $('#plot-max').value = '';
+    clearRange('plot');
     $('input[name="line-style"][value="dots"]').checked = true;
     readPlotStyle();
-    $('#range-min').value = '';
-    $('#range-max').value = '';
+    clearRange('range');
     $('input[name="unit"][value="auto"]').checked = true;
     state.spectra.forEach((s) => { s.unitManual = false; });
     buildParamTable();
@@ -676,9 +706,11 @@ function wire() {
     if (!e.target.checked && v !== null) state.settings.params[state.model][0].p0 = Number(v.toFixed(5));
     updateX0Field();
   });
-  ['#plot-min', '#plot-max'].forEach((id) => $(id).addEventListener('change', readPlotStyle));
+  wireRangeFields('range');
+  wireRangeFields('plot');
+  ['#plot-min', '#plot-max', '#plot-min-nm', '#plot-max-nm'].forEach((id) => $(id).addEventListener('change', readPlotStyle));
   $$('input[name="line-style"]').forEach((r) => r.addEventListener('change', readPlotStyle));
-  $('#plot-range-clear').addEventListener('click', () => { $('#plot-min').value = ''; $('#plot-max').value = ''; readPlotStyle(); });
+  $('#plot-range-clear').addEventListener('click', () => { clearRange('plot'); readPlotStyle(); });
   $('#bg-correct').addEventListener('change', (e) => { $('#bg-options').hidden = !e.target.checked; });
   $('#bg-mode').addEventListener('change', updateBgMode);
   $('#param-table').addEventListener('change', (e) => {
@@ -688,7 +720,7 @@ function wire() {
     }
   });
   $('#normalize').addEventListener('change', (e) => { $('#normalize-hint').hidden = e.target.checked; });
-  $('#range-clear').addEventListener('click', () => { $('#range-min').value = ''; $('#range-max').value = ''; refitAll(); });
+  $('#range-clear').addEventListener('click', () => { clearRange('range'); refitAll(); });
   $('#range-pick').addEventListener('click', () => {
     const div = $('#plot-main');
     if (!selected() || !selected().result || !window.Plotly) return;

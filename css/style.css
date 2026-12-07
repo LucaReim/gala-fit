@@ -152,6 +152,8 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
 .settings-grid fieldset label { display: inline-flex; gap: 4px; align-items: center; margin-bottom: 4px; }
 .settings-grid input[type="number"] { width: 90px; }
+.range-row { display: flex; align-items: center; flex-wrap: wrap; }
+.range-unit { display: inline-block; width: 2.2em; color: var(--muted); font-size: .85rem; }
 .settings-grid select { font: inherit; font-size: .88rem; padding: 3px 4px; border: 1px solid var(--border);
   border-radius: 6px; background: var(--surface); color: var(--text); }
 .subhead { font-size: .8rem; font-weight: 600; color: var(--muted); margin: 6px 0 4px; }
