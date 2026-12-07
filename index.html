@@ -8,13 +8,13 @@
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/style.css?v=20261204l">
+  <link rel="stylesheet" href="css/style.css?v=202612071233">
   <!-- Pinned third-party libraries (versions also listed in js/config.js) -->
   <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
-  <script type="module" src="js/main.js?v=20261204l"></script>
+  <script type="module" src="js/main.js?v=202612071233"></script>
 </head>
 <body>
   <header class="site-header">
@@ -164,10 +164,17 @@
         <div class="card spectrum-view">
           <div class="view-head">
             <h2 id="view-title"></h2>
-            <div class="unit-toggle" role="group" aria-label="x column unit for this spectrum">
-              <span class="muted small">x column:</span>
-              <button type="button" class="seg" data-unit="nm">nm</button>
-              <button type="button" class="seg" data-unit="eV">eV</button>
+            <div class="unit-toggles">
+              <div class="unit-toggle" id="raw-unit-toggle" role="group" aria-label="x column unit of the raw file">
+                <span class="muted small">x column of raw file:</span>
+                <button type="button" class="seg" data-unit="nm">nm</button>
+                <button type="button" class="seg" data-unit="eV">eV</button>
+              </div>
+              <div class="unit-toggle" id="plot-unit-toggle" role="group" aria-label="x axis unit of the plots">
+                <span class="muted small">x column of plot:</span>
+                <button type="button" class="seg" data-plot-unit="nm">nm</button>
+                <button type="button" class="seg" data-plot-unit="eV">eV</button>
+              </div>
             </div>
           </div>
           <div id="view-messages" class="messages"></div>

@@ -6,9 +6,9 @@
  * ticks pointing inward on all four sides, no grid, colored data and a
  * thin black GaLa fit.
  */
-import { MODELS } from './models.js?v=20261204l';
-import { HC_EV_NM } from './config.js?v=20261204l';
-import { OUTSIDE_VISIBLE } from './colors.js?v=20261204l';
+import { MODELS } from './models.js?v=202612071233';
+import { HC_EV_NM } from './config.js?v=202612071233';
+import { OUTSIDE_VISIBLE } from './colors.js?v=202612071233';
 
 const INK = '#000000';
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -78,11 +78,38 @@ function dataStyle(color, dots, { faint = false, small = false } = {}) {
   return { mode: 'lines', line: { color: faint ? withAlpha(color, 0.3) : color, width: small ? 1 : 2 } };
 }
 
-/** Plot range [min, max] in eV from the "Plot style" settings, or null for automatic. */
-function plotRange(style, auto) {
+/**
+ * Plot range [min, max] on the plot's x axis from the "Plot style" settings
+ * (entered in eV), or null for automatic. In the nm view the eV limits are
+ * converted to wavelength (the order flips: high energy = short wavelength).
+ */
+function plotRange(style, auto, unit = 'eV') {
   const r = style && style.range;
   if (!r || (r.min === null && r.max === null)) return null;
+  if (unit === 'nm') {
+    const toNm = (e) => (e === null || e <= 0 ? null : HC_EV_NM / e);
+    return [toNm(r.max) ?? auto[0], toNm(r.min) ?? auto[1]];
+  }
   return [r.min ?? auto[0], r.max ?? auto[1]];
+}
+
+/** Plot x unit from the style settings: 'eV' (default) or 'nm'. */
+const plotUnit = (style) => (style && style.unit === 'nm' ? 'nm' : 'eV');
+const X_TITLE = { eV: 'Energy (eV)', nm: 'Wavelength (nm)' };
+
+/**
+ * Arrays to plot for one fit result in the chosen unit. eV: the preprocessed
+ * energy spectrum. nm: the (background-corrected) data per nm with the fit
+ * mapped back by the inverse Jacobian (computed in py/gala_web.py).
+ */
+function viewOf(r, unit) {
+  if (unit === 'nm' && r.nm) {
+    const v = r.nm;
+    return { x: v.wavelength, I: v.intensity, inR: v.in_range, fit: v.fit,
+      denseX: v.fit_dense_wavelength, dense: v.fit_dense };
+  }
+  return { x: r.energy, I: r.intensity, inR: r.in_range, fit: r.fit,
+    denseX: r.fit_dense_energy, dense: r.fit_dense };
 }
 
 const withAlpha = (rgb, a) => rgb.replace(/^rgb\(([^)]+)\)$/, `rgba($1,${a})`);
@@ -104,7 +131,10 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
   const dots = !!style.dots;
   const r = spec.result;
   const norm = r.normalized !== false;
-  const E = r.energy, I = r.intensity, inR = r.in_range;
+  const unit = r.nm ? plotUnit(style) : 'eV';
+  const view = viewOf(r, unit);
+  // E holds the x values of the plot (energy in eV or wavelength in nm)
+  const E = view.x, I = view.I, inR = view.inR;
   // Points outside the fit range are kept in the line but drawn faintly.
   const yIn = [], yOut = [], res = [], eRes = [];
   for (let k = 0; k < E.length; k++) {
@@ -113,13 +143,15 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
     // connect the faint segments to the fit-range segment
     const nearIn = !dots && (inR[k - 1] || inR[k + 1]);
     yOut.push(!inside || nearIn ? I[k] : null);
-    if (inside && r.fit[k] !== null) { eRes.push(E[k]); res.push(I[k] - r.fit[k]); }
+    if (inside && view.fit[k] !== null) { eRes.push(E[k]); res.push(I[k] - view.fit[k]); }
   }
   const logY = (ys) => ys.map((v) => (v !== null && v > 0 ? v : null));
-  const fitDense = r.fit_dense.map((v) => v ?? null);
+  const fitDense = view.dense.map((v) => v ?? null);
 
-  const hover = 'E = %{x:.4f} eV (%{customdata:.1f} nm)<br>I = %{y:.4g}<extra></extra>';
-  const nm = E.map((x) => HC_EV_NM / x);
+  const hover = unit === 'nm'
+    ? 'λ = %{x:.1f} nm (%{customdata:.4f} eV)<br>I = %{y:.4g}<extra></extra>'
+    : 'E = %{x:.4f} eV (%{customdata:.1f} nm)<br>I = %{y:.4g}<extra></extra>';
+  const nm = E.map((x) => HC_EV_NM / x);  // the other unit, shown in the hover text
   const fitLine = { color: INK, width: 1 };
   const anyOut = inR.some((v) => !v);
 
@@ -135,26 +167,26 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
     data.push({ x: E, y: log ? logY(yIn) : yIn, customdata: nm, type: 'scatter', ...dataStyle(color, dots),
       name: 'Data', hovertemplate: hover, legendgroup: 'd', showlegend: first,
       connectgaps: false, ...axes });
-    data.push({ x: r.fit_dense_energy, y: log ? logY(fitDense) : fitDense, type: 'scatter', mode: 'lines',
+    data.push({ x: view.denseX, y: log ? logY(fitDense) : fitDense, type: 'scatter', mode: 'lines',
       name: `${r.model} fit`, line: fitLine, hoverinfo: 'skip', legendgroup: 'f', showlegend: first, ...axes });
   };
   panel({}, false);
   panel({ xaxis: 'x2', yaxis: 'y2' }, true);
   data.push({ x: eRes, y: res, xaxis: 'x3', yaxis: 'y3', type: 'scatter', name: 'Residual',
     ...dataStyle(color, dots, { small: true }), showlegend: false,
-    hovertemplate: 'E = %{x:.4f} eV<br>data − fit = %{y:.3g}<extra></extra>' });
+    hovertemplate: (unit === 'nm' ? 'λ = %{x:.1f} nm' : 'E = %{x:.4f} eV') + '<br>data − fit = %{y:.3g}<extra></extra>' });
 
   const xr = [Math.min(...E), Math.max(...E)];
   const pad = (xr[1] - xr[0]) * 0.02;
-  const xrange = plotRange(style, xr) || [xr[0] - pad, xr[1] + pad];
+  const xrange = plotRange(style, xr, unit) || [xr[0] - pad, xr[1] + pad];
   const visible = (e) => e >= xrange[0] && e <= xrange[1];
   data.push(hLine(xrange[0], xrange[1], 0, { xaxis: 'x3', yaxis: 'y3' }));
 
   const yLabel = norm ? 'PL intensity (norm.)' : 'PL intensity (a.u.)';
   const linExtra = norm ? { range: [Math.min(0, ...yIn.filter((v, k) => v !== null && visible(E[k]))) * 1.05, 1.05] } : {};
   const lr = logRange([...I.filter((v, k) => inR[k] && visible(E[k])),
-    ...fitDense.filter((v, k) => v !== null && visible(r.fit_dense_energy[k]))]);
-  const xTitle = { text: 'Energy (eV)' };
+    ...fitDense.filter((v, k) => v !== null && visible(view.denseX[k]))]);
+  const xTitle = { text: X_TITLE[unit] };
   const layout = baseLayout();
   if (narrow) {
     Object.assign(layout, {
@@ -239,29 +271,31 @@ export function seriesParamFigure(points, model, paramKey, kind, { lines = true,
 export function seriesSpectraFigure(points, kind, { forExport = false, style = {}, log = false } = {}) {
   const dots = !!style.dots;
   const pts = [...points].sort((a, b) => a.value - b.value);
-  const unit = kind === 'time' ? 's' : 'K';
+  const valueUnit = kind === 'time' ? 's' : 'K';
   const norm = pts.every((p) => p.result.normalized !== false);
+  const unit = pts.every((p) => p.result.nm) ? plotUnit(style) : 'eV';
   const data = [];
   let emin = Infinity, emax = -Infinity;
   for (const p of pts) {
-    emin = Math.min(emin, ...p.result.energy);
-    emax = Math.max(emax, ...p.result.energy);
+    const v = viewOf(p.result, unit);
+    emin = Math.min(emin, ...v.x);
+    emax = Math.max(emax, ...v.x);
   }
-  const xrange = plotRange(style, [emin, emax]);
+  const xrange = plotRange(style, [emin, emax], unit);
   const visible = (e) => !xrange || (e >= xrange[0] && e <= xrange[1]);
   const allPos = [];
   for (const p of pts) {
-    const r = p.result;
-    allPos.push(...r.intensity.filter((v, k) => v > 0 && visible(r.energy[k])));
-    const label = `${formatValue(p.value)} ${unit}`;
-    data.push({ x: r.energy, y: log ? r.intensity.map((v) => (v > 0 ? v : null)) : r.intensity,
+    const v = viewOf(p.result, unit);
+    allPos.push(...v.I.filter((y, k) => y > 0 && visible(v.x[k])));
+    const label = `${formatValue(p.value)} ${valueUnit}`;
+    data.push({ x: v.x, y: log ? v.I.map((y) => (y > 0 ? y : null)) : v.I,
       type: 'scatter', ...dataStyle(p.color, dots), name: label,
-      hovertemplate: `${p.name}<br>E = %{x:.4f} eV<br>I = %{y:.4g}<extra></extra>` });
+      hovertemplate: `${p.name}<br>${unit === 'nm' ? 'λ = %{x:.1f} nm' : 'E = %{x:.4f} eV'}<br>I = %{y:.4g}<extra></extra>` });
   }
   const yLabel = norm ? 'PL intensity (norm.)' : 'PL intensity (a.u.)';
   const layout = baseLayout();
   layout.margin.t = 20;
-  layout.xaxis = axisStyle({ title: { text: 'Energy (eV)' }, ...(xrange ? { range: xrange } : {}) });
+  layout.xaxis = axisStyle({ title: { text: X_TITLE[unit] }, ...(xrange ? { range: xrange } : {}) });
   layout.yaxis = log
     ? axisStyle({ type: 'log', range: logRange(allPos), title: { text: yLabel }, exponentformat: 'power' })
     : axisStyle({ title: { text: yLabel }, ...(norm ? { range: [0, 1.05] } : {}) });
