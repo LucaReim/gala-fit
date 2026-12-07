@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=20261204l';
-import { valueFromFileName } from './series.js?v=20261204l';
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204l';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=20261204l';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=20261204l';
-import { peakColor, cmapColors } from './colors.js?v=20261204l';
-import { runExport } from './export.js?v=20261204l';
+import { parseSpectrum, detectUnit } from './parser.js?v=202612071233';
+import { valueFromFileName } from './series.js?v=202612071233';
+import { MODELS, SERIES_PARAMS } from './models.js?v=202612071233';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=202612071233';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=202612071233';
+import { peakColor, cmapColors } from './colors.js?v=202612071233';
+import { runExport } from './export.js?v=202612071233';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -25,7 +25,7 @@ const state = {
   spectra: [],             // see addSpectrum()
   selectedId: null,
   series: { enabled: false, kind: 'time', lines: true },
-  plotStyle: { dots: true, range: { min: null, max: null } },  // display only, no refit
+  plotStyle: { dots: true, range: { min: null, max: null }, unit: 'eV' },  // display only, no refit
 };
 let nextId = 1;
 
@@ -43,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=20261204l', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=202612071233', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -288,7 +288,8 @@ function renderView() {
   const plotDiv = $('#plot-main');
   if (!spec) { if (window.Plotly) Plotly.purge(plotDiv); return; }
   $('#view-title').textContent = spec.name;
-  $$('.unit-toggle .seg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === spec.unit)));
+  $$('#raw-unit-toggle .seg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === spec.unit)));
+  $$('#plot-unit-toggle .seg').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plotUnit === state.plotStyle.unit)));
 
   const msgs = $('#view-messages');
   const list = [];
@@ -334,13 +335,13 @@ function renderView() {
   const lam = HC_EV_NM / eg;
   const lamErr = egErr === null ? null : HC_EV_NM / eg ** 2 * egErr;
   const [lv, le] = fmtPair(lam, lamErr, 2);
-  rows.push(`<td>E<sub>G</sub> as wavelength</td><td class="num">${lv}</td><td class="num">${le}</td><td>nm</td><td></td>`);
+  rows.push(`<td>λ<sub>G</sub></td><td class="num">${lv}</td><td class="num">${le}</td><td>nm</td><td class="note">hc / E<sub>G</sub></td>`);
   if (Number.isFinite(r.peak_energy)) {
     const [pv, pe] = fmtPair(r.peak_energy, r.peak_energy_err, 5);
     const pl = HC_EV_NM / r.peak_energy;
     const [plv, ple] = fmtPair(pl, r.peak_energy_err === null ? null : pl / r.peak_energy * r.peak_energy_err, 2);
     rows.push(`<td>E<sub>max</sub></td><td class="num">${pv}</td><td class="num">${pe}</td><td>eV</td><td class="note">maximum of the fitted curve</td>`);
-    rows.push(`<td>E<sub>max</sub> as wavelength</td><td class="num">${plv}</td><td class="num">${ple}</td><td>nm</td><td></td>`);
+    rows.push(`<td>λ<sub>max</sub></td><td class="num">${plv}</td><td class="num">${ple}</td><td>nm</td><td class="note">hc / E<sub>max</sub></td>`);
   }
   table.innerHTML = rows.map((r0, k) => (k === 0 ? `<thead><tr>${r0}</tr></thead><tbody>` : `<tr>${r0}</tr>`)).join('') + '</tbody>';
   $('#fit-quality').textContent = backgroundText(r.background) + `Fit quality: R² = ${fmt(r.r2, 6)} · RMS of residuals = ${fmt(r.rms, 5)} · ` +
@@ -547,7 +548,7 @@ function readPlotStyle() {
   const num = (v) => (v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   let min = num($('#plot-min').value), max = num($('#plot-max').value);
   if (min !== null && max !== null && min > max) [min, max] = [max, min];
-  state.plotStyle = { dots: $('input[name="line-style"]:checked').value === 'dots', range: { min, max } };
+  state.plotStyle = { ...state.plotStyle, dots: $('input[name="line-style"]:checked').value === 'dots', range: { min, max } };
   renderView();
   renderSeriesPlots();
 }
@@ -583,8 +584,10 @@ function attachRangePicker(plotDiv) {
     if (!pickingRange || !ev || !ev.range) return;
     const xr = ev.range.x || ev.range.x2 || ev.range.x3;
     if (!xr) return;
-    $('#range-min').value = Math.min(...xr).toFixed(4);
-    $('#range-max').value = Math.max(...xr).toFixed(4);
+    // the fit range is always in eV; in the nm view convert the selection
+    const er = state.plotStyle.unit === 'nm' ? xr.map((l) => HC_EV_NM / l) : xr;
+    $('#range-min').value = Math.min(...er).toFixed(4);
+    $('#range-max').value = Math.max(...er).toFixed(4);
     pickingRange = false;
     Plotly.relayout(plotDiv, { dragmode: 'zoom' });
     $('#advanced').open = true;
@@ -626,7 +629,14 @@ function wire() {
     if (state.settings) { buildParamTable(); $('#series-params').replaceChildren(); fitSpectra(state.spectra); }
   }));
 
-  $$('.unit-toggle .seg').forEach((b) => b.addEventListener('click', () => {
+  $$('#plot-unit-toggle .seg').forEach((b) => b.addEventListener('click', () => {
+    if (state.plotStyle.unit === b.dataset.plotUnit) return;
+    state.plotStyle = { ...state.plotStyle, unit: b.dataset.plotUnit };
+    renderView();
+    renderSeriesPlots();
+  }));
+
+  $$('#raw-unit-toggle .seg').forEach((b) => b.addEventListener('click', () => {
     const spec = selected();
     if (!spec || spec.unit === b.dataset.unit) return;
     spec.unit = b.dataset.unit;

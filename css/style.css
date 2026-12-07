@@ -184,6 +184,7 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
 .view-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .view-head h2 { margin: 0; word-break: break-all; }
 .unit-toggle { display: inline-flex; align-items: center; gap: 4px; }
+.unit-toggles { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .seg {
   font: inherit; font-size: .82rem; padding: 3px 10px; border: 1px solid var(--border);
   background: var(--surface); color: var(--text); cursor: pointer; border-radius: 6px;

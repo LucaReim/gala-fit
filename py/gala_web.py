@@ -205,6 +205,7 @@ def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
             info["background"] = {"mode": "constant", "value": bg}
         else:
             raise ValueError(f"Unknown background mode {mode!r}.")
+    info["corrected"] = intensity
 
     if unit == "nm":
         if jacobian:
@@ -237,6 +238,7 @@ def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
             raise ValueError("Cannot normalize: the maximum intensity in the "
                              "fit range is not positive.")
         inten = inten / peak
+    info["scale"] = float(peak) if normalize else 1.0
 
     return energy, inten, mask, info
 
@@ -307,6 +309,89 @@ def model_peak_with_error(func, popt, pcov_free, free_idx, lo, hi):
     grad = np.array(grad, dtype=float)
     var = float(grad @ cov @ grad)
     return peak, (float(np.sqrt(var)) if var >= 0 and np.isfinite(var) else None)
+
+
+def curve_on_grid(func, names, popt, ref, grid):
+    """
+    Fitted curve evaluated on ``grid``, on the same intensity scale as on the
+    fit points ``ref``.
+
+    fastGaLa normalizes by the maximum over the points it is evaluated on,
+    so evaluating it on another grid would change the amplitude slightly.
+    The shape (y = 0, A = 1) is evaluated in one call on ref and grid
+    together, and once on ref alone; the ratio at the same point restores
+    the normalization used in the fit. Models that do not depend on the
+    grid (GaLx) get a ratio of 1.
+    """
+    ref = np.asarray(ref, dtype=float)
+    grid = np.asarray(grid, dtype=float)
+    p = list(popt)
+    iy, ia = names.index("y"), names.index("A")
+    y, amp = p[iy], p[ia]
+    p[iy], p[ia] = 0.0, 1.0
+    with np.errstate(all="ignore"):
+        alone = np.asarray(func(ref, *p), dtype=float)
+        both = np.asarray(func(np.concatenate([ref, grid]), *p), dtype=float)
+    if not np.any(np.isfinite(alone)):
+        return np.full(len(grid), np.nan)
+    k = int(np.nanargmax(alone))
+    ratio = alone[k] / both[k] if both[k] != 0 else np.nan
+    return amp * ratio * both[len(ref):] + y
+
+
+def wavelength_view(x, unit, jacobian, normalize, e_range, info, func, names,
+                    popt, e_fit, n_dense=1000):
+    """
+    The spectrum and the fit on a wavelength axis, for plotting in nm.
+
+    Data: the (background-corrected) intensity per nm. For nm input these
+    are the raw data; eV input is converted with the inverse Jacobian
+    I(lambda) = I(E) E^2 / hc. The fit (done in eV) is mapped back with the
+    inverse of the Jacobian that was applied to the data, so it overlays the
+    nm data exactly. With normalization on, both are divided by the maximum
+    of the nm data inside the fit range.
+    """
+    x = np.asarray(x, dtype=float)
+    corrected = np.asarray(info["corrected"], dtype=float)
+    scale = info["scale"]  # eV-domain normalization of the fitted data
+    if unit == "nm":
+        lam, i_lam = x, corrected
+        e_of = lambda l: HC_EV_NM / l  # noqa: E731
+        # fitted eV intensity -> intensity per nm
+        back = (lambda l: scale * HC_EV_NM / l**2) if jacobian else \
+            (lambda l: scale * np.ones_like(l))
+    else:
+        lam = HC_EV_NM / x
+        i_lam = corrected * x**2 / HC_EV_NM
+        e_of = lambda l: HC_EV_NM / l  # noqa: E731
+        back = lambda l: scale * HC_EV_NM / l**2  # noqa: E731
+    order = np.argsort(lam, kind="stable")
+    lam, i_lam = lam[order], i_lam[order]
+    energy = e_of(lam)
+    mask = np.isfinite(lam) & np.isfinite(i_lam)
+    if e_range is not None:
+        lo, hi = e_range
+        if lo is not None:
+            mask &= energy >= lo
+        if hi is not None:
+            mask &= energy <= hi
+    fit = curve_on_grid(func, names, popt, e_fit, energy) * back(lam)
+    lam_dense = np.linspace(lam.min(), lam.max(), n_dense)
+    fit_dense = curve_on_grid(func, names, popt, e_fit, e_of(lam_dense)) \
+        * back(lam_dense)
+    norm = 1.0
+    if normalize and np.any(mask):
+        peak = float(np.max(i_lam[mask]))
+        if peak > 0:
+            norm = peak
+    return {
+        "wavelength": lam.tolist(),
+        "intensity": (i_lam / norm).tolist(),
+        "in_range": mask.tolist(),
+        "fit": [_finite_or_none(v) for v in fit / norm],
+        "fit_dense_wavelength": lam_dense.tolist(),
+        "fit_dense": [_finite_or_none(v) for v in fit_dense / norm],
+    }
 
 
 def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
@@ -392,7 +477,8 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
         popt[i] = float(popt_free[k])
         perr[i] = _finite_or_none(diag[k])
 
-    fit_at_data = func(energy, *popt)
+    # Curve on the full data grid with the normalization of the fit points.
+    fit_at_data = curve_on_grid(func, names, popt, e_fit, energy)
     resid = i_fit - func(e_fit, *popt)
     if not np.all(np.isfinite(resid)):
         raise ValueError("The fitted model is not finite on the data.")
@@ -414,9 +500,11 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
     peak_energy, peak_energy_err = model_peak_with_error(
         func, popt, pcov_free, free_idx, float(e_fit.min()), float(e_fit.max()))
 
-    # Smooth model curve over the whole data range for plotting.
-    e_dense = np.linspace(energy.min(), energy.max(), 800)
-    fit_dense = func(e_dense, *popt)
+    # Smooth model curve for plotting: 1000 points over the whole data range.
+    e_dense = np.linspace(energy.min(), energy.max(), 1000)
+    fit_dense = curve_on_grid(func, names, popt, e_fit, e_dense)
+    nm_view = wavelength_view(x, unit, jacobian, normalize, e_range, info,
+                              func, names, popt, e_fit)
 
     return {
         "model": model,
@@ -445,6 +533,7 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
         "fit": [_finite_or_none(v) for v in fit_at_data],
         "fit_dense_energy": e_dense.tolist(),
         "fit_dense": [_finite_or_none(v) for v in fit_dense],
+        "nm": nm_view,
     }
 
 

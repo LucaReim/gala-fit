@@ -2,9 +2,9 @@
  * Export: builds the files the user ticked and downloads them
  * (a single file directly, several files as one ZIP via JSZip).
  */
-import { MODELS, SERIES_PARAMS } from './models.js?v=20261204l';
-import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=20261204l';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=20261204l';
+import { MODELS, SERIES_PARAMS } from './models.js?v=202612071233';
+import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=202612071233';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=202612071233';
 
 // PNG at 4x the layout size: a 4 x 3.5 in panel becomes 1600 x 1400 px (400 dpi).
 const PNG_SCALE = 4;
@@ -25,7 +25,7 @@ function paramsCsv(ctx) {
   const header = ['file', 'model'];
   if (ctx.series.enabled) header.push(ctx.series.kind === 'time' ? 'time_s' : 'temperature_K');
   meta.forEach((m) => header.push(`${m.plain}${m.unit ? `_${m.unit}` : ''}`, `${m.plain}_err`));
-  header.push('E_G_nm', 'E_G_nm_err', 'E_max_eV', 'E_max_err', 'E_max_nm', 'E_max_nm_err', 'R2', 'RMS', 'reduced_chi2_unit_weights', 'n_points',
+  header.push('lambda_G_nm', 'lambda_G_nm_err', 'E_max_eV', 'E_max_err', 'lambda_max_nm', 'lambda_max_nm_err', 'R2', 'RMS', 'reduced_chi2_unit_weights', 'n_points',
     'x_unit', 'background_correction', 'background_mode', 'background_points', 'background_edge', 'background_value',
     'background_points_low_nm', 'background_points_high_nm', 'background_mean_low_nm', 'background_mean_high_nm',
     'jacobian', 'normalized', 'range_min_eV', 'range_max_eV', 'auto_start_E_G',
