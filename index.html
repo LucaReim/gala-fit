@@ -8,13 +8,13 @@
   <link rel="icon" type="image/png" href="assets/favicon.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <link rel="stylesheet" href="css/style.css?v=202612071253">
+  <link rel="stylesheet" href="css/style.css?v=202612071654">
   <!-- Pinned third-party libraries (versions also listed in js/config.js) -->
   <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
-  <script type="module" src="js/main.js?v=202612071253"></script>
+  <script type="module" src="js/main.js?v=202612071654"></script>
 </head>
 <body>
   <header class="site-header">
@@ -66,6 +66,14 @@
           <label><input type="radio" name="model" value="GaLx"> GaLx</label>
         </fieldset>
         <button type="button" id="clear-btn" class="btn ghost" hidden>Remove all spectra</button>
+        <button type="button" id="help-btn" class="btn ghost help-btn" aria-expanded="false" aria-controls="help-panel">Help</button>
+      </div>
+      <div class="help-panel" id="help-panel" hidden>
+        <p><strong>Test the subpopulation detection:</strong> click <em>Try example data</em> to load both example spectra,
+          <code>examplePL.csv</code> and <code>examplePL_subpopulation.txt</code>, and compare their fits.
+          Look especially at the logarithmic plot and the residuals.</p>
+        <p>For questions or project inquiries, please contact
+          <a href="mailto:l.luber@lmu.de">l.luber@lmu.de</a> and <a href="mailto:urban@lmu.de">urban@lmu.de</a>.</p>
       </div>
       <p class="galx-info" id="galx-info">Use GaLx when the low-energy tail is not Laplacian, e.g. for 2 ML nanoplatelets,
         where a Lorentzian low-energy tail describes the data better
@@ -264,6 +272,9 @@
           <li><strong>σ</strong> (meV): standard deviation of the Gaussian, describing inhomogeneous broadening.</li>
           <li><strong>w<sub>h</sub></strong> (meV): width of the exponential tail on the high-energy side.</li>
           <li><strong>w<sub>l</sub></strong> (meV): width of the exponential tail on the low-energy side.</li>
+          <li><strong>FWHM</strong> (meV, also in nm): full width at half maximum of the fitted curve, from the two points where the
+            plotted fit (2000 points over the fit range) crosses half of its maximum. It is not determined when the fit range
+            cuts the peak above half maximum.</li>
           <li><strong>y</strong> and <strong>A</strong>: baseline and amplitude of the normalized spectrum (practically fixed by default).</li>
         </ul>
         <p>Wavelength data are converted to energy with E = hc/λ (hc = 1239.841984 eV nm) and the Jacobian
@@ -280,6 +291,7 @@
       <p>Model code: <a href="https://github.com/leoluber/gala" target="_blank" rel="noopener">github.com/leoluber/gala</a> (MIT license) ·
         Paper: <a href="https://doi.org/10.1021/acs.nanolett.6c04076" target="_blank" rel="noopener">Nano Lett. 2026</a></p>
       <p class="muted small">Fits run locally with Pyodide (Python in WebAssembly), numpy and scipy. Plots by Plotly.</p>
+      <p class="muted small">Website built by Luca Reim with the help of Claude Opus 5.5.</p>
     </div>
   </footer>
 </body>

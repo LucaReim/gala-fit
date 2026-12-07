@@ -283,6 +283,72 @@ def model_peak(func, popt, lo, hi):
         return float(fine[j])
 
 
+def curve_fwhm(grid, values):
+    """
+    Full width at half maximum of a curve sampled on an ascending grid.
+
+    The half-maximum level is half of the curve's maximum on the grid. The two
+    crossings are found by linear interpolation between neighboring grid
+    points, walking outward from the maximum. Returns (fwhm, e_low, e_high)
+    in grid units, or None when the curve does not fall below half maximum
+    on both sides within the grid (e.g. a fit range cut inside the peak).
+    """
+    g = np.asarray(grid, dtype=float)
+    v = np.asarray(values, dtype=float)
+    if len(g) < 3 or not np.any(np.isfinite(v)):
+        return None
+    k = int(np.nanargmax(v))
+    half = 0.5 * v[k]
+    if not half > 0:
+        return None
+    left = np.flatnonzero(v[:k] < half)
+    right = np.flatnonzero(v[k:] < half)
+    if not len(left) or not len(right):
+        return None
+    i = left[-1]            # v[i] < half <= v[i + 1]
+    j = k + right[0]        # v[j - 1] >= half > v[j]
+
+    def cross(a, b):
+        return g[a] + (half - v[a]) * (g[b] - g[a]) / (v[b] - v[a])
+
+    lo, hi = cross(i, i + 1), cross(j - 1, j)
+    return float(hi - lo), float(lo), float(hi)
+
+
+def fwhm_with_error(func, popt, pcov_free, free_idx, grid):
+    """
+    FWHM of the fitted curve on the plotted fit grid (energy, eV), and its
+    1 sigma uncertainty from the covariance of the free parameters
+    (numerical gradient, as for E_max). Returns (fwhm, err, e_low, e_high);
+    fwhm is None when the curve does not reach half maximum on both sides.
+    """
+    def width(p):
+        with np.errstate(all="ignore"):
+            return curve_fwhm(grid, func(grid, *p))
+
+    res = width(popt)
+    if res is None:
+        return None, None, None, None
+    fw, lo, hi = res
+    cov = np.asarray(pcov_free, dtype=float)
+    if not free_idx or not np.all(np.isfinite(cov)):
+        return fw, None, lo, hi
+    grad = []
+    for k, i in enumerate(free_idx):
+        sd = np.sqrt(abs(cov[k, k]))
+        h = 0.01 * sd if sd > 0 else max(abs(popt[i]) * 1e-6, 1e-9)
+        up, dn = list(popt), list(popt)
+        up[i] += h
+        dn[i] -= h
+        wu, wd = width(up), width(dn)
+        if wu is None or wd is None:
+            return fw, None, lo, hi
+        grad.append((wu[0] - wd[0]) / (2 * h))
+    grad = np.array(grad, dtype=float)
+    var = float(grad @ cov @ grad)
+    return fw, (float(np.sqrt(var)) if var >= 0 and np.isfinite(var) else None), lo, hi
+
+
 def model_peak_with_error(func, popt, pcov_free, free_idx, lo, hi):
     """
     Peak energy E_max of the fitted curve and its 1 sigma uncertainty,
@@ -518,6 +584,14 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
 
     # Smooth model curve for plotting: 2000 points over the fit range only.
     e_dense = np.linspace(*dense_energy_limits(energy, e_range), 2000)
+
+    # FWHM from the half-maximum crossings of the plotted fit curve (eV grid).
+    fwhm, fwhm_err, fwhm_lo, fwhm_hi = fwhm_with_error(
+        func, popt, pcov_free, free_idx, e_dense)
+    if fwhm is None:
+        messages.append("FWHM not determined: the fitted curve does not fall "
+                        "below half maximum on both sides within the fit "
+                        "range.")
     fit_dense = curve_on_grid(func, names, popt, e_fit, e_dense)
     nm_view = wavelength_view(x, unit, jacobian, normalize, e_range, info,
                               func, names, popt, e_fit)
@@ -539,6 +613,9 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
         "at_bound": at_bound,
         "peak_energy": peak_energy,
         "peak_energy_err": peak_energy_err,
+        "fwhm": fwhm,            # eV
+        "fwhm_err": fwhm_err,    # eV
+        "fwhm_energy": None if fwhm is None else [fwhm_lo, fwhm_hi],
         "norm_peak_energy": info["peak_energy"],
         "background": info["background"],
         "normalized": bool(normalize),

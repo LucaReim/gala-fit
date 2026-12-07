@@ -46,6 +46,10 @@ everything in the **Advanced settings** panel on the page.
 GaLa curve is shifted from `x_0`, so the website also reports `E_max`, the energy of that maximum
 (found numerically on the fitted curve; its uncertainty is propagated from the fit covariance).
 
+The website also reports the **FWHM** of the fitted curve: the distance between the two half-maximum crossings of
+the plotted fit (2000 points over the fit range, linear interpolation between grid points), in meV and, between the
+same two points, in nm. Its uncertainty is propagated from the fit covariance in the same way.
+
 ### Preprocessing order
 
 1. Optional background correction (off by default), on the raw intensities:
@@ -82,7 +86,7 @@ The website gives the same numbers as the original notebook within 1e-8 relative
 | File | E_G (eV) | σ (meV) | w_h (meV) | w_l (meV) | R² |
 |---|---|---|---|---|---|
 | examplePL.csv | 2.4130277 ± 0.0000958 | 15.5999 ± 0.130 | 27.2960 ± 0.172 | 39.2849 ± 0.166 | 0.999904 |
-| examplePL_subpopulation.txt* | 2.4730451 ± 0.0000868 | 20.0810 ± 0.115 | 35.6556 ± 0.150 | 40.2938 ± 0.142 | 0.999929 |
+| examplePL_subpopulation.txt* | 2.4720565 ± 0.000145 | 19.1565 ± 0.208 | 48.5976 ± 0.266 | 41.6264 ± 0.253 | 0.999796 |
 
 \* The original notebook fails on this file with the default start values (see above). The reference uses the
 original `fastGaLa` started at σ = 20 meV, which converges to the same optimum as the website.

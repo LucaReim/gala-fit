@@ -32,8 +32,19 @@ export const MODELS = {
   },
 };
 
-/** Values shown in series plots, in display order (E_max: peak of the fitted curve). */
+/**
+ * Values shown in series plots, in display order (E_max: peak of the fitted
+ * curve; FWHM: full width at half maximum of the fitted curve).
+ */
 export const SERIES_PARAMS = {
-  GaLa: ['x_0', 'E_max', 'sigma', 'w_h', 'w_l'],
-  GaLx: ['x_0', 'E_max', 'sigma', 'gamma', 'w_h'],
+  GaLa: ['x_0', 'E_max', 'FWHM', 'sigma', 'w_h', 'w_l'],
+  GaLx: ['x_0', 'E_max', 'FWHM', 'sigma', 'gamma', 'w_h'],
 };
+
+/** FWHM in nm from the half-maximum crossings in eV (and its uncertainty). */
+export function fwhmNm(r, hc) {
+  if (!Number.isFinite(r.fwhm) || !r.fwhm_energy) return [null, null];
+  const [lo, hi] = r.fwhm_energy;
+  const nm = hc / lo - hc / hi;
+  return [nm, r.fwhm_err === null || r.fwhm_err === undefined ? null : hc * r.fwhm_err / (lo * hi)];
+}

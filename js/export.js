@@ -2,9 +2,9 @@
  * Export: builds the files the user ticked and downloads them
  * (a single file directly, several files as one ZIP via JSZip).
  */
-import { MODELS, SERIES_PARAMS } from './models.js?v=202612071253';
-import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=202612071253';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=202612071253';
+import { MODELS, SERIES_PARAMS, fwhmNm } from './models.js?v=202612071654';
+import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=202612071654';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=202612071654';
 
 // PNG at 4x the layout size: a 4 x 3.5 in panel becomes 1600 x 1400 px (400 dpi).
 const PNG_SCALE = 4;
@@ -25,7 +25,7 @@ function paramsCsv(ctx) {
   const header = ['file', 'model'];
   if (ctx.series.enabled) header.push(ctx.series.kind === 'time' ? 'time_s' : 'temperature_K');
   meta.forEach((m) => header.push(`${m.plain}${m.unit ? `_${m.unit}` : ''}`, `${m.plain}_err`));
-  header.push('lambda_G_nm', 'lambda_G_nm_err', 'E_max_eV', 'E_max_err', 'lambda_max_nm', 'lambda_max_nm_err', 'R2', 'RMS', 'reduced_chi2_unit_weights', 'n_points',
+  header.push('lambda_G_nm', 'lambda_G_nm_err', 'E_max_eV', 'E_max_err', 'lambda_max_nm', 'lambda_max_nm_err', 'FWHM_meV', 'FWHM_meV_err', 'FWHM_nm', 'FWHM_nm_err', 'R2', 'RMS', 'reduced_chi2_unit_weights', 'n_points',
     'x_unit', 'background_correction', 'background_mode', 'background_points', 'background_edge', 'background_value',
     'background_points_low_nm', 'background_points_high_nm', 'background_mean_low_nm', 'background_mean_high_nm',
     'jacobian', 'normalized', 'range_min_eV', 'range_max_eV', 'auto_start_E_G',
@@ -42,6 +42,8 @@ function paramsCsv(ctx) {
     const bg = s.background;
     row.push(HC_EV_NM / eg, r.perr[0] === null ? null : HC_EV_NM / eg ** 2 * r.perr[0],
       pk, pkErr, pkNm, pkErr === null || pkNm === null ? null : pkNm / pk * pkErr,
+      Number.isFinite(r.fwhm) ? r.fwhm * 1000 : null, Number.isFinite(r.fwhm_err) ? r.fwhm_err * 1000 : null,
+      ...fwhmNm(r, HC_EV_NM),
       r.r2, r.rms, r.red_chi2, r.n_points, spec.unit,
       ...backgroundCells(bg, r.background),
       s.jacobian, s.normalize,

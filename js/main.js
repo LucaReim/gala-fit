@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=202612071253';
-import { valueFromFileName } from './series.js?v=202612071253';
-import { MODELS, SERIES_PARAMS } from './models.js?v=202612071253';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=202612071253';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=202612071253';
-import { peakColor, cmapColors } from './colors.js?v=202612071253';
-import { runExport } from './export.js?v=202612071253';
+import { parseSpectrum, detectUnit } from './parser.js?v=202612071654';
+import { valueFromFileName } from './series.js?v=202612071654';
+import { MODELS, SERIES_PARAMS, fwhmNm } from './models.js?v=202612071654';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=202612071654';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=202612071654';
+import { peakColor, cmapColors } from './colors.js?v=202612071654';
+import { runExport } from './export.js?v=202612071654';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -43,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=202612071253', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=202612071654', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -343,6 +343,12 @@ function renderView() {
     rows.push(`<td>E<sub>max</sub></td><td class="num">${pv}</td><td class="num">${pe}</td><td>eV</td><td class="note">maximum of the fitted curve</td>`);
     rows.push(`<td>λ<sub>max</sub></td><td class="num">${plv}</td><td class="num">${ple}</td><td>nm</td><td class="note">hc / E<sub>max</sub></td>`);
   }
+  if (Number.isFinite(r.fwhm)) {
+    const [fv, fe] = fmtPair(r.fwhm * 1000, r.fwhm_err === null ? null : r.fwhm_err * 1000, 4);
+    const [fnv, fne] = fmtPair(...fwhmNm(r, HC_EV_NM), 3);
+    rows.push(`<td>FWHM</td><td class="num">${fv}</td><td class="num">${fe}</td><td>meV</td><td class="note">full width at half maximum of the fitted curve</td>`);
+    rows.push(`<td>FWHM</td><td class="num">${fnv}</td><td class="num">${fne}</td><td>nm</td><td class="note">same half-maximum points in nm</td>`);
+  }
   table.innerHTML = rows.map((r0, k) => (k === 0 ? `<thead><tr>${r0}</tr></thead><tbody>` : `<tr>${r0}</tr>`)).join('') + '</tbody>';
   $('#fit-quality').textContent = backgroundText(r.background) + `Fit quality: R² = ${fmt(r.r2, 6)} · RMS of residuals = ${fmt(r.rms, 5)} · ` +
     `reduced χ² (unit weights) = ${r.red_chi2.toExponential(3)} · ${r.n_points} points, ${r.n_free} free parameters` +
@@ -365,13 +371,14 @@ function renderSummary() {
   const meta = paramMeta();
   const shown = meta.slice(0, 4);
   let html = '<thead><tr><th>File</th>' + shown.map((m) => `<th>${m.label}${m.unit ? ` (${m.unit})` : ''}</th>`).join('') +
-    '<th>E<sub>max</sub> (eV)</th><th>R²</th><th>Status</th></tr></thead><tbody>';
+    '<th>E<sub>max</sub> (eV)</th><th>FWHM (meV)</th><th>R²</th><th>Status</th></tr></thead><tbody>';
   for (const spec of state.spectra) {
     const r = spec.result && spec.result.model === state.model ? spec.result : null;
     html += `<tr><td>${escapeHtml(spec.name)}</td>`;
     html += shown.map((m, i) => `<td class="num">${r ? fmtPair(r.popt[i], r.perr[i], m.digits).join(' ± ') : '–'}</td>`).join('');
     const status = spec.status === 'error' ? 'failed' : spec.status === 'warn' ? 'warning' : spec.status === 'ok' ? 'ok' : 'fitting…';
     html += `<td class="num">${r && Number.isFinite(r.peak_energy) ? fmtPair(r.peak_energy, r.peak_energy_err, 5).join(' ± ') : '–'}</td>`;
+    html += `<td class="num">${r && Number.isFinite(r.fwhm) ? fmtPair(r.fwhm * 1000, r.fwhm_err === null ? null : r.fwhm_err * 1000, 4).join(' ± ') : '–'}</td>`;
     html += `<td class="num">${r ? fmt(r.r2, 5) : '–'}</td><td>${status}</td></tr>`;
   }
   $('#summary-table').innerHTML = html + '</tbody>';
@@ -644,6 +651,11 @@ function wire() {
   window.addEventListener('drop', (e) => { e.preventDefault(); if (!dz.contains(e.target)) handleFiles(e.dataTransfer.files); });
 
   $('#example-btn').addEventListener('click', loadExamples);
+  $('#help-btn').addEventListener('click', (e) => {
+    const panel = $('#help-panel');
+    panel.hidden = !panel.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+  });
   $('#clear-btn').addEventListener('click', () => {
     state.spectra = [];
     state.selectedId = null;

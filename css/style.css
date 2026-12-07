@@ -129,6 +129,10 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
 .drop-sub { margin: 0; color: var(--muted); font-size: .85rem; }
 .input-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
 .model-select { display: inline-flex; gap: 6px; align-items: center; }
+.help-btn { margin-left: auto; }
+.help-panel { margin-top: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: .9rem; max-width: 85ch; }
+.help-panel p { margin: 4px 0; }
 .galx-info { font-size: .86rem; color: var(--muted); margin: 10px 0 0; max-width: 85ch; }
 
 /* Messages */
