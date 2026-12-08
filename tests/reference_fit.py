@@ -116,5 +116,15 @@ for name, df in files.items():
     assert abs(fine - r["fwhm"]) < 1e-5 and r["fwhm_err"] > 0, (fine, r["fwhm"])
     print(f"  FWHM = {1000 * r['fwhm']:.3f} ± {1000 * r['fwhm_err']:.2f} meV")
 
+# 4) A wrong x unit gives a clear message.
+df = files["examplePL.csv"]
+for unit, x in (("eV", df["wavelength"].values), ("nm", 1239.841984 / df["wavelength"].values)):
+    try:
+        fit_spectrum(x, df["intensity"].values, unit=unit)
+        raise AssertionError("wrong unit was not detected")
+    except ValueError as err:
+        assert "x column of the raw file" in str(err), err
+print("wrong x unit: clear error message")
+
 print("\nPASS" if ok else "\nFAIL")
 sys.exit(0 if ok else 1)

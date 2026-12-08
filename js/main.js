@@ -4,13 +4,13 @@
  * Data flow:  file -> parser.js (JS) -> worker.js (Pyodide, py/gala_web.py)
  *             -> result -> plots.js (Plotly) / tables / export.js
  */
-import { parseSpectrum, detectUnit } from './parser.js?v=202612071654';
-import { valueFromFileName } from './series.js?v=202612071654';
-import { MODELS, SERIES_PARAMS, fwhmNm } from './models.js?v=202612071654';
-import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=202612071654';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=202612071654';
-import { peakColor, cmapColors } from './colors.js?v=202612071654';
-import { runExport } from './export.js?v=202612071654';
+import { parseSpectrum, detectUnit } from './parser.js?v=202612081223';
+import { valueFromFileName } from './series.js?v=202612081223';
+import { MODELS, SERIES_PARAMS, fwhmNm } from './models.js?v=202612081223';
+import { PYODIDE_INDEX_URL, CITATION, HC_EV_NM } from './config.js?v=202612081223';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure, formatValue } from './plots.js?v=202612081223';
+import { peakColor, cmapColors } from './colors.js?v=202612081223';
+import { runExport } from './export.js?v=202612081223';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -43,7 +43,7 @@ function defaultSettings() {
 // ---------------------------------------------------------------------------
 // Allows local testing against a self-hosted Pyodide copy: ?pyodide=<url>
 const pyodideURL = new URLSearchParams(location.search).get('pyodide') || PYODIDE_INDEX_URL;
-const worker = new Worker(new URL('./worker.js?v=202612071654', import.meta.url));
+const worker = new Worker(new URL('./worker.js?v=202612081223', import.meta.url));
 const pending = new Map();
 let msgId = 0;
 
@@ -234,10 +234,37 @@ function renderList() {
     name.textContent = spec.name;
     b.append(dot, name);
     b.onclick = () => { state.selectedId = spec.id; renderList(); renderView(); updateX0Field(); };
-    li.append(b);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'remove-spec';
+    x.textContent = '×';
+    x.title = `Remove ${spec.name}`;
+    x.setAttribute('aria-label', `Remove ${spec.name}`);
+    x.onclick = () => removeSpectrum(spec.id);
+    li.append(b, x);
     return li;
   }));
   $('#spectrum-count').textContent = `(${state.spectra.length})`;
+}
+
+/** Remove one spectrum; select its neighbor if it was the selected one. */
+function removeSpectrum(id) {
+  const k = state.spectra.findIndex((s) => s.id === id);
+  if (k < 0) return;
+  state.spectra.splice(k, 1);
+  if (!state.spectra.length) { clearAll(); return; }
+  if (state.selectedId === id) state.selectedId = state.spectra[Math.min(k, state.spectra.length - 1)].id;
+  renderAll();
+  updateX0Field();
+}
+
+function clearAll() {
+  state.spectra = [];
+  state.selectedId = null;
+  $('#results').hidden = true;
+  $('#clear-btn').hidden = true;
+  clearFileErrors();
+  renderAll();
 }
 
 function message(kind, text) {
@@ -656,14 +683,7 @@ function wire() {
     panel.hidden = !panel.hidden;
     e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
   });
-  $('#clear-btn').addEventListener('click', () => {
-    state.spectra = [];
-    state.selectedId = null;
-    $('#results').hidden = true;
-    $('#clear-btn').hidden = true;
-    clearFileErrors();
-    renderAll();
-  });
+  $('#clear-btn').addEventListener('click', clearAll);
 
   $$('input[name="model"]').forEach((r) => r.addEventListener('change', async () => {
     await engineReady.catch(() => {});

@@ -235,8 +235,10 @@ def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
         peak = np.nan
     if normalize:
         if not np.isfinite(peak) or peak <= 0:
-            raise ValueError("Cannot normalize: the maximum intensity in the "
-                             "fit range is not positive.")
+            raise ValueError(
+                "no positive intensity in the fit range. Please check that "
+                "the x column of the raw file is set to the right quantity "
+                "(nm or eV) and that the fit range lies within the data.")
         inten = inten / peak
     info["scale"] = float(peak) if normalize else 1.0
 
@@ -476,6 +478,30 @@ def wavelength_view(x, unit, jacobian, normalize, e_range, info, func, names,
     }
 
 
+UNIT_HINT = ("Please check that the x column of the raw file is set to the "
+             "right quantity (nm or eV).")
+
+# Photon energies of photoluminescence spectra lie well inside this window.
+PLAUSIBLE_EV = (0.2, 10.0)
+
+
+def check_energy_scale(x, unit):
+    """
+    Stop with a clear message when the x values, read in the chosen unit,
+    give photon energies far outside any PL spectrum (typically: wavelengths
+    read as eV or energies read as nm).
+    """
+    x = np.asarray(x, dtype=float)
+    x = x[np.isfinite(x) & (x > 0)]
+    if not len(x):
+        raise ValueError("the x column has no positive values. " + UNIT_HINT)
+    e = np.median(x) if unit == "eV" else HC_EV_NM / np.median(x)
+    if not PLAUSIBLE_EV[0] <= e <= PLAUSIBLE_EV[1]:
+        raise ValueError(f"read as {unit}, the x values correspond to about "
+                         f"{e:.3g} eV, which is not a photoluminescence "
+                         f"energy. " + UNIT_HINT)
+
+
 def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
                  normalize=True, e_range=None, params=None, auto_x0=True,
                  background=None):
@@ -502,6 +528,7 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
             upper[i] = float(p.get("upper", upper[i]))
             fixed[i] = bool(p.get("fixed", False))
 
+    check_energy_scale(x, unit)
     energy, inten, mask, info = preprocess(x, intensity, unit, jacobian,
                                            normalize, e_range, background)
     e_fit, i_fit = energy[mask], inten[mask]
@@ -509,8 +536,11 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
 
     n_free = n - sum(fixed)
     if len(e_fit) <= n_free:
-        raise ValueError(f"Only {len(e_fit)} data points in the fit range; "
-                         f"at least {n_free + 1} are needed.")
+        raise ValueError(
+            f"only {len(e_fit)} data points in the fit range (at least "
+            f"{n_free + 1} are needed). Please check that the x column of "
+            f"the raw file is set to the right quantity (nm or eV) and that "
+            f"the fit range lies within the data.")
 
     # Start value of x_0 at the spectral maximum (as recommended in utils.py).
     if auto_x0 and not fixed[0]:
@@ -546,7 +576,10 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
                         [upper[i] for i in free_idx]),
             )
         except RuntimeError as err:
-            raise ValueError(f"The fit did not converge: {err}") from None
+            raise ValueError(f"the fit did not converge ({err}). "
+                             f"{UNIT_HINT}") from None
+        except ValueError as err:
+            raise ValueError(f"{err} {UNIT_HINT}") from None
     for w in caught:
         if issubclass(w.category, OptimizeWarning):
             messages.append("Uncertainties could not be estimated "

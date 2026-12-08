@@ -2,9 +2,9 @@
  * Export: builds the files the user ticked and downloads them
  * (a single file directly, several files as one ZIP via JSZip).
  */
-import { MODELS, SERIES_PARAMS, fwhmNm } from './models.js?v=202612071654';
-import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=202612071654';
-import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=202612071654';
+import { MODELS, SERIES_PARAMS, fwhmNm } from './models.js?v=202612081223';
+import { CITATION, CSV_CITE_LINE, HC_EV_NM } from './config.js?v=202612081223';
+import { spectrumFigure, seriesParamFigure, seriesSpectraFigure } from './plots.js?v=202612081223';
 
 // PNG at 4x the layout size: a 4 x 3.5 in panel becomes 1600 x 1400 px (400 dpi).
 const PNG_SCALE = 4;
