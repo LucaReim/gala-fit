@@ -235,8 +235,10 @@ def preprocess(x, intensity, unit="nm", jacobian=True, normalize=True,
         peak = np.nan
     if normalize:
         if not np.isfinite(peak) or peak <= 0:
-            raise ValueError("Cannot normalize: the maximum intensity in the "
-                             "fit range is not positive.")
+            raise ValueError(
+                "no positive intensity in the fit range. Please check that "
+                "the x column of the raw file is set to the right quantity "
+                "(nm or eV) and that the fit range lies within the data.")
         inten = inten / peak
     info["scale"] = float(peak) if normalize else 1.0
 
@@ -281,6 +283,72 @@ def model_peak(func, popt, lo, hi):
                 step = fine[1] - fine[0]
                 return float(fine[j] + 0.5 * step * (y0 - y2) / den)
         return float(fine[j])
+
+
+def curve_fwhm(grid, values):
+    """
+    Full width at half maximum of a curve sampled on an ascending grid.
+
+    The half-maximum level is half of the curve's maximum on the grid. The two
+    crossings are found by linear interpolation between neighboring grid
+    points, walking outward from the maximum. Returns (fwhm, e_low, e_high)
+    in grid units, or None when the curve does not fall below half maximum
+    on both sides within the grid (e.g. a fit range cut inside the peak).
+    """
+    g = np.asarray(grid, dtype=float)
+    v = np.asarray(values, dtype=float)
+    if len(g) < 3 or not np.any(np.isfinite(v)):
+        return None
+    k = int(np.nanargmax(v))
+    half = 0.5 * v[k]
+    if not half > 0:
+        return None
+    left = np.flatnonzero(v[:k] < half)
+    right = np.flatnonzero(v[k:] < half)
+    if not len(left) or not len(right):
+        return None
+    i = left[-1]            # v[i] < half <= v[i + 1]
+    j = k + right[0]        # v[j - 1] >= half > v[j]
+
+    def cross(a, b):
+        return g[a] + (half - v[a]) * (g[b] - g[a]) / (v[b] - v[a])
+
+    lo, hi = cross(i, i + 1), cross(j - 1, j)
+    return float(hi - lo), float(lo), float(hi)
+
+
+def fwhm_with_error(func, popt, pcov_free, free_idx, grid):
+    """
+    FWHM of the fitted curve on the plotted fit grid (energy, eV), and its
+    1 sigma uncertainty from the covariance of the free parameters
+    (numerical gradient, as for E_max). Returns (fwhm, err, e_low, e_high);
+    fwhm is None when the curve does not reach half maximum on both sides.
+    """
+    def width(p):
+        with np.errstate(all="ignore"):
+            return curve_fwhm(grid, func(grid, *p))
+
+    res = width(popt)
+    if res is None:
+        return None, None, None, None
+    fw, lo, hi = res
+    cov = np.asarray(pcov_free, dtype=float)
+    if not free_idx or not np.all(np.isfinite(cov)):
+        return fw, None, lo, hi
+    grad = []
+    for k, i in enumerate(free_idx):
+        sd = np.sqrt(abs(cov[k, k]))
+        h = 0.01 * sd if sd > 0 else max(abs(popt[i]) * 1e-6, 1e-9)
+        up, dn = list(popt), list(popt)
+        up[i] += h
+        dn[i] -= h
+        wu, wd = width(up), width(dn)
+        if wu is None or wd is None:
+            return fw, None, lo, hi
+        grad.append((wu[0] - wd[0]) / (2 * h))
+    grad = np.array(grad, dtype=float)
+    var = float(grad @ cov @ grad)
+    return fw, (float(np.sqrt(var)) if var >= 0 and np.isfinite(var) else None), lo, hi
 
 
 def model_peak_with_error(func, popt, pcov_free, free_idx, lo, hi):
@@ -410,6 +478,30 @@ def wavelength_view(x, unit, jacobian, normalize, e_range, info, func, names,
     }
 
 
+UNIT_HINT = ("Please check that the x column of the raw file is set to the "
+             "right quantity (nm or eV).")
+
+# Photon energies of photoluminescence spectra lie well inside this window.
+PLAUSIBLE_EV = (0.2, 10.0)
+
+
+def check_energy_scale(x, unit):
+    """
+    Stop with a clear message when the x values, read in the chosen unit,
+    give photon energies far outside any PL spectrum (typically: wavelengths
+    read as eV or energies read as nm).
+    """
+    x = np.asarray(x, dtype=float)
+    x = x[np.isfinite(x) & (x > 0)]
+    if not len(x):
+        raise ValueError("the x column has no positive values. " + UNIT_HINT)
+    e = np.median(x) if unit == "eV" else HC_EV_NM / np.median(x)
+    if not PLAUSIBLE_EV[0] <= e <= PLAUSIBLE_EV[1]:
+        raise ValueError(f"read as {unit}, the x values correspond to about "
+                         f"{e:.3g} eV, which is not a photoluminescence "
+                         f"energy. " + UNIT_HINT)
+
+
 def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
                  normalize=True, e_range=None, params=None, auto_x0=True,
                  background=None):
@@ -436,6 +528,7 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
             upper[i] = float(p.get("upper", upper[i]))
             fixed[i] = bool(p.get("fixed", False))
 
+    check_energy_scale(x, unit)
     energy, inten, mask, info = preprocess(x, intensity, unit, jacobian,
                                            normalize, e_range, background)
     e_fit, i_fit = energy[mask], inten[mask]
@@ -443,8 +536,11 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
 
     n_free = n - sum(fixed)
     if len(e_fit) <= n_free:
-        raise ValueError(f"Only {len(e_fit)} data points in the fit range; "
-                         f"at least {n_free + 1} are needed.")
+        raise ValueError(
+            f"only {len(e_fit)} data points in the fit range (at least "
+            f"{n_free + 1} are needed). Please check that the x column of "
+            f"the raw file is set to the right quantity (nm or eV) and that "
+            f"the fit range lies within the data.")
 
     # Start value of x_0 at the spectral maximum (as recommended in utils.py).
     if auto_x0 and not fixed[0]:
@@ -480,7 +576,10 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
                         [upper[i] for i in free_idx]),
             )
         except RuntimeError as err:
-            raise ValueError(f"The fit did not converge: {err}") from None
+            raise ValueError(f"the fit did not converge ({err}). "
+                             f"{UNIT_HINT}") from None
+        except ValueError as err:
+            raise ValueError(f"{err} {UNIT_HINT}") from None
     for w in caught:
         if issubclass(w.category, OptimizeWarning):
             messages.append("Uncertainties could not be estimated "
@@ -518,6 +617,14 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
 
     # Smooth model curve for plotting: 2000 points over the fit range only.
     e_dense = np.linspace(*dense_energy_limits(energy, e_range), 2000)
+
+    # FWHM from the half-maximum crossings of the plotted fit curve (eV grid).
+    fwhm, fwhm_err, fwhm_lo, fwhm_hi = fwhm_with_error(
+        func, popt, pcov_free, free_idx, e_dense)
+    if fwhm is None:
+        messages.append("FWHM not determined: the fitted curve does not fall "
+                        "below half maximum on both sides within the fit "
+                        "range.")
     fit_dense = curve_on_grid(func, names, popt, e_fit, e_dense)
     nm_view = wavelength_view(x, unit, jacobian, normalize, e_range, info,
                               func, names, popt, e_fit)
@@ -539,6 +646,9 @@ def fit_spectrum(x, intensity, model="GaLa", unit="nm", jacobian=True,
         "at_bound": at_bound,
         "peak_energy": peak_energy,
         "peak_energy_err": peak_energy_err,
+        "fwhm": fwhm,            # eV
+        "fwhm_err": fwhm_err,    # eV
+        "fwhm_energy": None if fwhm is None else [fwhm_lo, fwhm_hi],
         "norm_peak_energy": info["peak_energy"],
         "background": info["background"],
         "normalized": bool(normalize),

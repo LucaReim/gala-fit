@@ -61,7 +61,7 @@ ok = True
 for name, df in files.items():
     ref, ref_err = notebook_fit(df)
     web = fit_spectrum(df["wavelength"].values, df["intensity"].values)
-    rel = np.max(np.abs(np.array(web["popt"]) - ref) / np.maximum(np.abs(ref), 1e-12))
+    rel = np.max(np.abs(np.array(web["popt"]) - ref) / np.maximum(np.abs(ref), 1e-9))  # y is ~0: compare it absolutely
     print(f"\n{name}")
     for n, v, e in zip(web["names"], ref, ref_err):
         print(f"  {n:6s} = {v:.8g} ± {e:.3g}")
@@ -100,7 +100,8 @@ r_lin = fit_spectrum(wl, raw, background={"mode": "linear", "n_low_nm": 8, "n_hi
 assert r_lin["background"]["mode"] == "linear"
 print("linear background correction: OK")
 
-# 3) E_max is the maximum of the fitted curve, not x_0 (they differ for w_h != w_l).
+# 3) E_max is the maximum of the fitted curve, not x_0 (they differ for w_h != w_l),
+#    and the FWHM of the fitted curve.
 for name, df in files.items():
     r = fit_spectrum(df["wavelength"].values, df["intensity"].values)
     e = np.linspace(min(r["energy"]), max(r["energy"]), 200001)
@@ -109,6 +110,21 @@ for name, df in files.items():
     assert r["peak_energy_err"] is not None and r["peak_energy_err"] > 0
     print(f"{name}: E_G (x_0) = {r['popt'][0]:.5f} eV, E_max = {r['peak_energy']:.5f} "
           f"± {r['peak_energy_err']:.1e} eV")
+    # FWHM from the plotted 2000-point fit grid agrees with a very fine grid.
+    from gala_web import curve_fwhm  # noqa: E402
+    fine = curve_fwhm(e, MODEL_DEFAULTS["GaLa"]["function"](e, *r["popt"]))[0]
+    assert abs(fine - r["fwhm"]) < 1e-5 and r["fwhm_err"] > 0, (fine, r["fwhm"])
+    print(f"  FWHM = {1000 * r['fwhm']:.3f} ± {1000 * r['fwhm_err']:.2f} meV")
+
+# 4) A wrong x unit gives a clear message.
+df = files["examplePL.csv"]
+for unit, x in (("eV", df["wavelength"].values), ("nm", 1239.841984 / df["wavelength"].values)):
+    try:
+        fit_spectrum(x, df["intensity"].values, unit=unit)
+        raise AssertionError("wrong unit was not detected")
+    except ValueError as err:
+        assert "x column of the raw file" in str(err), err
+print("wrong x unit: clear error message")
 
 print("\nPASS" if ok else "\nFAIL")
 sys.exit(0 if ok else 1)

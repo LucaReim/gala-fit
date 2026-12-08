@@ -6,9 +6,9 @@
  * ticks pointing inward on all four sides, no grid, colored data and a
  * thin black GaLa fit.
  */
-import { MODELS } from './models.js?v=202612071253';
-import { HC_EV_NM } from './config.js?v=202612071253';
-import { OUTSIDE_VISIBLE } from './colors.js?v=202612071253';
+import { MODELS } from './models.js?v=202612081223';
+import { HC_EV_NM } from './config.js?v=202612081223';
+import { OUTSIDE_VISIBLE } from './colors.js?v=202612081223';
 
 const INK = '#000000';
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -223,11 +223,16 @@ export function spectrumFigure(spec, { narrow = false, forExport = false, color 
 /** Display metadata of the values that can be plotted against time or temperature. */
 export function seriesParamMeta(model, key) {
   if (key === 'E_max') return { label: 'E<sub>max</sub>', plain: 'E_max', unit: 'eV' };
+  if (key === 'FWHM') return { label: 'FWHM', plain: 'FWHM', unit: 'meV' };
   return MODELS[model].params.find((p) => p.key === key);
 }
 
 function seriesValueOf(result, model, key) {
   if (key === 'E_max') return [result.peak_energy, result.peak_energy_err];
+  if (key === 'FWHM') {
+    return Number.isFinite(result.fwhm)
+      ? [result.fwhm * 1000, result.fwhm_err === null ? null : result.fwhm_err * 1000] : [null, null];
+  }
   const idx = MODELS[model].params.findIndex((p) => p.key === key);
   return [result.popt[idx], result.perr[idx]];
 }

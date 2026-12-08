@@ -129,6 +129,10 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
 .drop-sub { margin: 0; color: var(--muted); font-size: .85rem; }
 .input-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
 .model-select { display: inline-flex; gap: 6px; align-items: center; }
+.help-btn { margin-left: auto; }
+.help-panel { margin-top: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: .9rem; max-width: 85ch; }
+.help-panel p { margin: 4px 0; }
 .galx-info { font-size: .86rem; color: var(--muted); margin: 10px 0 0; max-width: 85ch; }
 
 /* Messages */
@@ -171,6 +175,12 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
 .results-layout { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
 .spectrum-list { padding: 12px; position: sticky; top: 12px; max-height: 80vh; overflow: auto; margin-bottom: 0; }
 .spectrum-list ul { list-style: none; margin: 0; padding: 0; }
+.spectrum-list li { display: flex; align-items: center; gap: 2px; }
+.spectrum-list li button:first-child { flex: 1; min-width: 0; }
+.spectrum-list li button.remove-spec {
+  width: auto; flex: none; padding: 2px 7px; font-size: 1rem; line-height: 1; color: var(--muted);
+}
+.spectrum-list li button.remove-spec:hover { color: #d04040; border-color: var(--border); }
 .spectrum-list li button {
   width: 100%; text-align: left; font: inherit; font-size: .86rem; padding: 6px 8px; border-radius: 6px;
   border: 1px solid transparent; background: none; color: var(--text); cursor: pointer;
