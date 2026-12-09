@@ -5,7 +5,7 @@
  *  - cmapBlueOrange: the "blue_to_orange" color map (_CMAP_BLUE_ORANGE),
  *    used for all plots when series analysis is on.
  */
-import { HC_EV_NM } from './config.js?v=202612081223';
+import { HC_EV_NM } from './config.js?v=202612091309';
 
 /**
  * Approximate sRGB color of a wavelength in nm, as [R, G, B] in 0..1.

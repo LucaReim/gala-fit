@@ -256,3 +256,8 @@ fieldset label { margin-right: 12px; white-space: nowrap; }
   .brand h1 { font-size: 1.25rem; }
   .plot-main { height: 820px; }
 }
+
+/* Privacy page */
+.privacy-page { max-width: 760px; padding-top: 24px; padding-bottom: 40px; line-height: 1.55; }
+.privacy-page h1 { font-size: 1.6rem; margin: .4rem 0 .2rem; }
+.privacy-page h2 { margin-top: 1.6rem; }
