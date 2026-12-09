@@ -5,6 +5,8 @@ A static website that fits photoluminescence (PL) spectra of semiconductor nanoc
 Jupyter notebook of [leoluber/gala](https://github.com/leoluber/gala): drop in a file, get a fit in seconds,
 no Python installation needed. All computation runs in the browser; data never leaves the user's computer.
 
+Website developed by Luca Reim.
+
 If you use GaLa, please cite:
 
 > L. Luber, L. Reim, D. Benedikt, A. Singldinger, A. S. Urban, *Photoluminescence as a Quantitative Probe of
