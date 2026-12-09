@@ -8,7 +8,7 @@
  * Local development (localhost, file://) is never counted by GoatCounter.
  * See privacy.html for what is collected.
  */
-const GOATCOUNTER_CODE = '';
+const GOATCOUNTER_CODE = 'nanospec-lab';
 
 if (GOATCOUNTER_CODE) {
   window.goatcounter = { path: (p) => location.host + p };
