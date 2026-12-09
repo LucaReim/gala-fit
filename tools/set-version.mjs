@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const version = process.argv[2] || new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
-const files = ['index.html', ...readdirSync(join(root, 'js')).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`)];
+const files = ['index.html', 'privacy.html', ...readdirSync(join(root, 'js')).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`)];
 
 for (const f of files) {
   const p = join(root, f);

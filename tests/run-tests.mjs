@@ -85,7 +85,7 @@ check('csv cite line', CSV_CITE_LINE === '"Please cite: DOI 10.1021/acs.nanolett
 // 7) Cache busting: every local script/style URL carries the same ?v=<version>.
 {
   const root = join(here, '..');
-  const files = ['index.html', ...readdirSync(join(root, 'js')).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`)];
+  const files = ['index.html', 'privacy.html', ...readdirSync(join(root, 'js')).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`)];
   const versions = new Set();
   for (const f of files) {
     const src = readFileSync(join(root, f), 'utf8');
